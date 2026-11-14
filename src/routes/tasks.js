@@ -15,20 +15,20 @@ const deadlineSchema = z.string().nullable().optional().refine(
 const createTaskSchema = z.object({
   title: z.string().trim().min(1).max(200),
   deadline: deadlineSchema,
-  tagIds: z.array(z.number().int().positive()).optional()
+  tagIds: z.array(z.number().int().positive()).max(100).optional()
 });
 
 const updateTaskSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
   status: z.enum(['active', 'completed']).optional(),
   deadline: deadlineSchema,
-  tagIds: z.array(z.number().int().positive()).optional()
+  tagIds: z.array(z.number().int().positive()).max(100).optional()
 }).refine((data) => Object.keys(data).length > 0, {
   message: 'Request body must contain at least one updatable field'
 });
 
 const replaceTagsSchema = z.object({
-  tagIds: z.array(z.number().int().positive()).default([])
+  tagIds: z.array(z.number().int().positive()).max(100).default([])
 });
 
 const listQuerySchema = z.object({

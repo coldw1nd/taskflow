@@ -15,42 +15,53 @@ function unauthorizedError(message = 'Authentication required') {
   return new ApiError(401, 'UNAUTHORIZED', message);
 }
 
-function errorHandler(err, req, res, next) { // eslint-disable-line no-unused-vars
+function errorHandler(err, req, res, next) {
+  let status = err.status || 500;
+  let code = err.code || 'INTERNAL_ERROR';
+  let message = status >= 500 ? 'Internal server error' : (err.message || 'Request failed');
+  let details;
+
   if (err.type === 'entity.parse.failed') {
-    return res.status(400).json({
-      error: { code: 'INVALID_JSON', message: 'Request body must be valid JSON' }
-    });
+    status = 400;
+    code = 'INVALID_JSON';
+    message = 'Request body must be valid JSON';
+  } else if (err.type === 'entity.too.large') {
+    status = 413;
+    code = 'PAYLOAD_TOO_LARGE';
+    message = 'Request body is too large';
+  } else if (err.name === 'ZodError') {
+    status = 400;
+    code = 'VALIDATION_ERROR';
+    message = 'Validation failed';
+    const validationIssues = Array.isArray(err.issues)
+      ? err.issues
+      : (Array.isArray(err.errors) ? err.errors : []);
+    details = validationIssues.map((item) => ({
+      path: item.path.join('.'),
+      message: item.message
+    }));
+  } else if (err.code === 'SQLITE_BUSY' || err.code === 'SQLITE_LOCKED') {
+    status = 503;
+    code = 'DATABASE_BUSY';
+    message = 'Database is temporarily unavailable';
   }
 
-  if (err.name === 'ZodError') {
-    return res.status(400).json({
-      error: {
-        code: 'VALIDATION_ERROR',
-        message: 'Validation failed',
-        details: err.errors.map((item) => ({
-          path: item.path.join('.'),
-          message: item.message
-        }))
-      }
-    });
-  }
-
-  if (err.code === 'SQLITE_BUSY' || err.code === 'SQLITE_LOCKED') {
-    return res.status(503).json({
-      error: { code: 'DATABASE_BUSY', message: 'Database is temporarily unavailable' }
-    });
-  }
-
-  const status = err.status || 500;
   const body = {
     error: {
-      code: err.code || 'INTERNAL_ERROR',
-      message: status >= 500 ? 'Internal server error' : (err.message || 'Request failed')
+      code,
+      message,
+      requestId: req.id
     }
   };
-
-  if (err.details && status < 500) body.error.details = err.details;
-  if (status >= 500) console.error(err);
+  if (details) {
+    body.error.details = details;
+  }
+  else if (err.details && status < 500) {
+    body.error.details = err.details;
+  }
+  if (status >= 500) {
+    console.error(JSON.stringify({ requestId: req.id, name: err.name, message: err.message }));
+  }
   return res.status(status).json(body);
 }
 

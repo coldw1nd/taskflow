@@ -1,6 +1,7 @@
 const { db } = require('../db');
 const { ApiError, notFoundError } = require('../utils/errors');
 const { writeAuditLog } = require('../utils/audit');
+const { invalidateUserTaskCache } = require('./task-service');
 
 function listTags(userId) {
   return db.prepare(
@@ -13,19 +14,15 @@ const createTagTx = db.transaction(({ name, userId }) => {
     'INSERT INTO tags(name, user_id) VALUES (?, ?)'
   ).run(name, userId);
   const id = Number(info.lastInsertRowid);
-  writeAuditLog({
-    userId,
-    action: 'tag.created',
-    entityType: 'tag',
-    entityId: id,
-    details: { name }
-  });
+  writeAuditLog({ userId, action: 'tag.created', entityType: 'tag', entityId: id, details: { name } });
   return { id, name };
 });
 
 function createTag(name, userId) {
   try {
-    return createTagTx({ name, userId });
+    const result = createTagTx({ name, userId });
+    invalidateUserTaskCache(userId);
+    return result;
   } catch (error) {
     if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
       throw new ApiError(409, 'TAG_EXISTS', 'Tag with this name already exists');
@@ -36,20 +33,18 @@ function createTag(name, userId) {
 
 function deleteTag(tagId, userId) {
   const remove = db.transaction(() => {
-    const info = db.prepare(
-      'DELETE FROM tags WHERE id = ? AND user_id = ?'
-    ).run(tagId, userId);
-    if (info.changes === 0) return false;
-    writeAuditLog({
-      userId,
-      action: 'tag.deleted',
-      entityType: 'tag',
-      entityId: tagId
-    });
+    const info = db.prepare('DELETE FROM tags WHERE id = ? AND user_id = ?').run(tagId, userId);
+    if (info.changes === 0) {
+      return false;
+    }
+    writeAuditLog({ userId, action: 'tag.deleted', entityType: 'tag', entityId: tagId });
     return true;
   });
 
-  if (!remove()) throw notFoundError();
+  if (!remove()) {
+    throw notFoundError();
+  }
+  invalidateUserTaskCache(userId);
 }
 
 module.exports = { listTags, createTag, deleteTag };

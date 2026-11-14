@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: TaskFlow API
-  description: MVP API для веб-приложения TaskFlow. Защищённые операции требуют Bearer JWT; для API настроено ограничение частоты запросов.
+  description: API TaskFlow. В браузере используются HttpOnly cookies, refresh rotation и CSRF; Bearer JWT поддерживается для интеграционных клиентов.
   version: 1.0.0
   termsOfService: http://localhost:3000/api/docs
 
@@ -10,6 +10,10 @@ servers:
 
 components:
   securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: taskflow_access
     bearerAuth:
       type: http
       scheme: bearer
@@ -28,7 +32,7 @@ components:
           maxLength: 255
         password:
           type: string
-          minLength: 8
+          minLength: 10
           maxLength: 100
 
     LoginRequest:
@@ -53,11 +57,14 @@ components:
         created_at:
           type: string
           format: date-time
+        role:
+          type: string
+          enum: [user, manager, admin]
 
     AuthResponse:
       type: object
       properties:
-        token:
+        csrfToken:
           type: string
         user:
           $ref: '#/components/schemas/User'
@@ -177,6 +184,7 @@ components:
                 type: object
 
 security:
+  - cookieAuth: []
   - bearerAuth: []
 
 paths:
@@ -234,7 +242,7 @@ paths:
               $ref: '#/components/schemas/LoginRequest'
       responses:
         '200':
-          description: Успешный вход
+          description: Успешный вход; access/refresh устанавливаются HttpOnly cookies, CSRF возвращается в теле
           content:
             application/json:
               schema:
@@ -458,3 +466,158 @@ paths:
           description: Не авторизован
         '404':
           description: Тег не найден
+
+  /api/auth/csrf:
+    get:
+      security: []
+      summary: Получить CSRF-токен для cookie-сессии
+      responses:
+        '200':
+          description: CSRF cookie создана или возвращена
+
+  /api/auth/refresh:
+    post:
+      security: []
+      summary: Обновить access JWT и ротировать refresh JWT
+      description: Требует refresh cookie и совпадающий X-CSRF-Token.
+      responses:
+        '200':
+          description: Сессия обновлена
+        '401':
+          description: Refresh-сессия недействительна
+        '403':
+          description: Ошибка CSRF
+
+  /api/auth/change-password:
+    post:
+      summary: Change current password and revoke all existing sessions
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                newPassword:
+                  type: string
+                  minLength: 10
+                  maxLength: 100
+      responses:
+        '204':
+          description: Password changed; all active sessions revoked
+        '401':
+          description: Current password is incorrect or session is invalid
+        '403':
+          description: CSRF validation failed
+  /api/auth/logout:
+    post:
+      security: []
+      summary: Отозвать сессию и очистить cookies
+      responses:
+        '204':
+          description: Сессия отозвана
+        '403':
+          description: Ошибка CSRF
+
+  /api/admin/summary:
+    get:
+      summary: Получить агрегированную сводку
+      description: Доступно ролям manager и admin.
+      responses:
+        '200':
+          description: Сводка приложения
+        '403':
+          description: Недостаточно прав
+
+  /api/users/{id}/role:
+    patch:
+      summary: Изменить роль пользователя
+      description: Доступно только администратору.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role:
+                  type: string
+                  enum: [user, manager, admin]
+      responses:
+        '200':
+          description: Роль обновлена
+        '403':
+          description: Недостаточно прав
+
+  /api/security-reports:
+    post:
+      security: []
+      summary: Отправить сообщение о проблеме безопасности
+      description: Требует CSRF cookie, полученную через GET /api/auth/csrf, и заголовок X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [description]
+              properties:
+                email:
+                  type: string
+                  format: email
+                description:
+                  type: string
+                  minLength: 20
+                  maxLength: 5000
+      responses:
+        '201':
+          description: Сообщение сохранено
+    get:
+      summary: Получить сообщения (admin)
+      responses:
+        '200':
+          description: Список сообщений
+        '403':
+          description: Недостаточно прав
+
+  /api/security-reports/{id}/status:
+    patch:
+      summary: Изменить статус сообщения (admin)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [new, reviewing, resolved]
+      responses:
+        '200':
+          description: Статус обновлён
+        '403':
+          description: Недостаточно прав

@@ -25,7 +25,8 @@ describe('SQLite schema and integrity', () => {
     expect(rows.map((row) => row.version)).toEqual([
       '001_core.sql',
       '002_audit_log.sql',
-      '003_query_indexes.sql'
+      '003_query_indexes.sql',
+      '004_access_sessions_security.sql'
     ]);
     expect(testDb.prepare('SELECT COUNT(*) AS count FROM schema_migration_reverts').get().count).toBe(0);
   });
@@ -37,6 +38,13 @@ describe('SQLite schema and integrity', () => {
     expect(names).toContain('idx_tasks_user_created_id');
     expect(names).toContain('idx_tasks_user_status_created_id');
     expect(names).toContain('idx_task_tags_tag_task');
+    expect(names).toContain('idx_auth_sessions_user_active');
+    expect(names).toContain('idx_security_reports_status_created');
+  });
+
+  test('RBAC role column accepts only known roles', () => {
+    expect(testDb.prepare('SELECT role FROM users WHERE id = ?').get(userId).role).toBe('user');
+    expect(() => testDb.prepare('UPDATE users SET role = ? WHERE id = ?').run('root', userId)).toThrow();
   });
 
   test('NOT NULL and CHECK rules reject an empty task title', () => {

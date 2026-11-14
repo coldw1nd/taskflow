@@ -3,77 +3,75 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1d4ed8" />
   <title>TaskFlow</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <main class="container">
     <h1>TaskFlow</h1>
+    <p class="subtitle">Личный список задач с защищённым доступом</p>
 
     <section id="auth-view" class="card hidden">
       <div class="tabs">
         <button type="button" id="show-login">Вход</button>
         <button type="button" id="show-register">Регистрация</button>
       </div>
-
       <form id="login-form" class="form">
         <h2>Вход</h2>
-        <label>
-          Email
-          <input type="email" id="login-email" required />
-        </label>
-        <label>
-          Пароль
-          <input type="password" id="login-password" required minlength="8" />
-        </label>
+        <label>Email<input type="email" id="login-email" autocomplete="username" required /></label>
+        <label>Пароль<input type="password" id="login-password" autocomplete="current-password" required /></label>
         <button type="submit">Войти</button>
       </form>
-
       <form id="register-form" class="form hidden">
         <h2>Регистрация</h2>
-        <label>
-          Email
-          <input type="email" id="register-email" required />
-        </label>
-        <label>
-          Пароль
-          <input type="password" id="register-password" required minlength="8" />
-        </label>
+        <label>Email<input type="email" id="register-email" autocomplete="email" required /></label>
+        <label>Пароль<input type="password" id="register-password" autocomplete="new-password" required minlength="10" /></label>
+        <p class="hint">Минимум 10 символов. После регистрации будет создана роль «Пользователь».</p>
         <button type="submit">Зарегистрироваться</button>
       </form>
+      <p id="auth-message" class="error hidden" role="alert"></p>
+    </section>
 
-      <p id="auth-message" class="error hidden"></p>
+    <section class="card" id="public-security-report-card">
+      <h2>Сообщить о проблеме безопасности</h2>
+      <p class="hint">Форма доступна без входа. Не указывайте пароли, токены и другие секреты. Сообщение увидит администратор TaskFlow.</p>
+      <form id="security-report-form" class="form">
+        <label>Email для ответа (необязательно)<input type="email" id="reporter-email" maxlength="255" /></label>
+        <label>Описание проблемы<textarea id="report-description" rows="4" minlength="20" maxlength="5000" required></textarea></label>
+        <button type="submit">Отправить сообщение</button>
+      </form>
+      <p id="security-report-status" class="hidden" role="status"></p>
     </section>
 
     <section id="app-view" class="hidden">
       <header class="app-header card">
         <div>
-          Вы вошли как:
-          <strong id="user-email"></strong>
+          <div>Вы вошли как: <strong id="user-email"></strong></div>
+          <span id="user-role" class="role-badge"></span>
         </div>
-        <button type="button" id="logout-btn">Выйти</button>
+        <button type="button" id="logout-btn" class="secondary-button">Выйти</button>
       </header>
 
-      <p id="global-message" class="error hidden"></p>
+      <p id="global-message" class="error hidden" role="alert"></p>
+
+      <section id="admin-summary-card" class="card hidden">
+        <h2>Сводка для менеджера и администратора</h2>
+        <div class="stats-grid">
+          <div><strong id="summary-users">0</strong><span>Пользователей</span></div>
+          <div><strong id="summary-tasks">0</strong><span>Всего задач</span></div>
+          <div><strong id="summary-active-tasks">0</strong><span>Активных задач</span></div>
+          <div><strong id="summary-security-reports">0</strong><span>Новых сообщений</span></div>
+        </div>
+      </section>
 
       <section class="card">
         <h2>Новая задача</h2>
         <form id="task-form" class="form">
-          <label>
-            Название задачи
-            <input type="text" id="task-title" maxlength="200" required />
-          </label>
-
-          <label>
-            Дедлайн
-            <input type="datetime-local" id="task-deadline" />
-          </label>
-
-          <div>
-            <p>Теги:</p>
-            <div id="tag-checkboxes"></div>
-          </div>
-
+          <label>Название задачи<input type="text" id="task-title" maxlength="200" required /></label>
+          <label>Дедлайн<input type="datetime-local" id="task-deadline" /></label>
+          <div><p>Теги:</p><div id="tag-checkboxes"></div></div>
           <button type="submit">Добавить задачу</button>
         </form>
       </section>
@@ -81,41 +79,52 @@
       <section class="card">
         <div class="list-header">
           <h2>Задачи</h2>
-          <div>
-            <select id="status-filter">
+          <div class="filter-actions">
+            <select id="status-filter" aria-label="Фильтр статуса">
               <option value="">Все</option>
               <option value="active">Активные</option>
               <option value="completed">Выполненные</option>
             </select>
-            <button type="button" id="refresh-tasks">Обновить</button>
+            <button type="button" id="refresh-tasks" class="secondary-button">Обновить</button>
           </div>
         </div>
-
-        <p id="tasks-error" class="error hidden"></p>
+        <p id="tasks-error" class="error hidden" role="alert"></p>
         <p id="tasks-loading" class="hidden">Загрузка...</p>
-        <p id="tasks-empty" class="hidden">
-          Задач пока нет. Создайте первую задачу выше.
-        </p>
-
+        <p id="tasks-empty" class="hidden">Задач пока нет. Создайте первую задачу выше.</p>
         <ul id="task-list"></ul>
       </section>
 
       <section class="card">
-        <h2>Теги</h2>
+        <h2>Сменить пароль</h2>
+        <form id="password-change-form" class="form">
+          <label>Текущий пароль<input type="password" id="current-password" autocomplete="current-password" minlength="10" required /></label>
+          <label>Новый пароль<input type="password" id="new-password" autocomplete="new-password" minlength="10" required /></label>
+          <button type="submit">Сменить пароль</button>
+        </form>
+        <p id="password-change-status" class="hidden" role="status"></p>
+      </section>
 
+      <section class="card">
+        <h2>Теги</h2>
         <form id="tag-form" class="form">
-          <label>
-            Название тега
-            <input type="text" id="tag-name" maxlength="50" required />
-          </label>
+          <label>Название тега<input type="text" id="tag-name" maxlength="50" required /></label>
           <button type="submit">Создать тег</button>
         </form>
-
         <ul id="tag-list"></ul>
       </section>
-    </section>
-  </main>
 
-  <script src="/app.js"></script>
+      <section id="security-report-admin-card" class="card hidden">
+        <h2>Сообщения о безопасности (администратор)</h2>
+        <ul id="security-report-list"></ul>
+      </section>
+    </section>
+
+    <footer class="footer">
+      <a href="/api/docs">Документация API</a>
+      <span> · </span>
+      <a href="/openapi.yaml">OpenAPI</a>
+    </footer>
+  </main>
+  <script src="/app.js" defer></script>
 </body>
 </html>

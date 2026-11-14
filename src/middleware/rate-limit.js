@@ -4,7 +4,9 @@ function createRateLimiter({ windowMs, max, message = 'Too many requests' }) {
   const requests = new Map();
 
   return function rateLimit(req, res, next) {
-    if (process.env.NODE_ENV === 'test') return next();
+    if (process.env.NODE_ENV === 'test') {
+      return next();
+    }
 
     const now = Date.now();
     const key = req.ip || req.socket.remoteAddress || 'unknown';
@@ -18,7 +20,9 @@ function createRateLimiter({ windowMs, max, message = 'Too many requests' }) {
 
     if (requests.size > 5000) {
       for (const [address, value] of requests) {
-        if (value.resetAt <= now) requests.delete(address);
+        if (value.resetAt <= now) {
+          requests.delete(address);
+        }
       }
     }
 

@@ -23,17 +23,23 @@ function main() {
   }
 
   const rollbackFile = path.join(__dirname, '..', 'migrations', 'rollback', version.replace(/\.sql$/i, '.down.sql'));
-  if (!fs.existsSync(rollbackFile)) throw new Error(`Файл отката не найден: ${rollbackFile}`);
+  if (!fs.existsSync(rollbackFile)) {
+    throw new Error(`Файл отката не найден: ${rollbackFile}`);
+  }
 
   const applied = db.prepare(
     'SELECT 1 FROM schema_migrations WHERE version = ?'
   ).get(version);
-  if (!applied) throw new Error(`Миграция ${version} не отмечена как применённая`);
+  if (!applied) {
+    throw new Error(`Миграция ${version} не отмечена как применённая`);
+  }
 
   const alreadyReverted = db.prepare(
     'SELECT 1 FROM schema_migration_reverts WHERE version = ?'
   ).get(version);
-  if (alreadyReverted) throw new Error(`Миграция ${version} уже откачена`);
+  if (alreadyReverted) {
+    throw new Error(`Миграция ${version} уже откачена`);
+  }
 
   const sql = fs.readFileSync(rollbackFile, 'utf8');
   db.transaction(() => {

@@ -1,141 +1,140 @@
-const BASE_URL = process.env.BASE_URL || 'http://localhost:3000';
-const TASK_COUNT = Number(process.env.TASK_COUNT || 100);
-const RUNS = Number(process.env.RUNS || 20);
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const email = `perf_${Date.now()}@example.com`;
-const password = 'Password123';
-
-async function request(path, options = {}) {
-  const startedAt = performance.now();
-  const response = await fetch(`${BASE_URL}${path}`, options);
-  const text = await response.text();
-  const duration = performance.now() - startedAt;
-
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status} ${path}: ${text}`);
-  }
-
-  return {
-    duration,
-    bytes: Buffer.byteLength(text, 'utf8'),
-    text
-  };
-}
-
-async function jsonRequest(path, options = {}) {
-  const result = await request(path, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers || {})
-    }
-  });
-
-  return {
-    ...result,
-    json: JSON.parse(result.text)
-  };
-}
+const require = createRequire(import.meta.url);
+const Database = require('better-sqlite3');
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const outputFile = path.resolve(process.env.PERF_OUTPUT || path.join(scriptDir, '..', 'docs', 'performance-results.json'));
+const TASK_COUNT = Math.max(100, Number(process.env.TASK_COUNT || 5000));
+const RUNS = Math.max(10, Number(process.env.RUNS || 100));
+const PAGE_SIZE = Math.min(100, Math.max(10, Number(process.env.PAGE_SIZE || 50)));
+const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'taskflow-perf-'));
+const databaseFile = path.join(temporaryDirectory, 'benchmark.sqlite');
+const benchmarkDb = new Database(databaseFile);
 
 function percentile(sortedValues, percent) {
   const index = Math.ceil((percent / 100) * sortedValues.length) - 1;
   return sortedValues[Math.max(0, index)];
 }
 
-function calculateStats(times) {
-  const sorted = [...times].sort((a, b) => a - b);
-  const sum = sorted.reduce((acc, value) => acc + value, 0);
-
+function calculateStats(values) {
+  const sorted = [...values].sort((left, right) => left - right);
+  const total = sorted.reduce((sum, value) => sum + value, 0);
   return {
-    avg: Number((sum / sorted.length).toFixed(1)),
-    median: Number(percentile(sorted, 50).toFixed(1)),
-    p95: Number(percentile(sorted, 95).toFixed(1)),
-    min: Number(sorted[0].toFixed(1)),
-    max: Number(sorted[sorted.length - 1].toFixed(1))
+    averageMs: Number((total / sorted.length).toFixed(3)),
+    p50Ms: Number(percentile(sorted, 50).toFixed(3)),
+    p95Ms: Number(percentile(sorted, 95).toFixed(3)),
+    minMs: Number(sorted[0].toFixed(3)),
+    maxMs: Number(sorted[sorted.length - 1].toFixed(3))
   };
 }
 
-async function measureEndpoint(name, path, headers) {
-  const times = [];
-  let bytes = 0;
+function measure(statement, userId) {
+  const values = [];
+  let resultSize = 0;
+  for (let run = 0; run < RUNS + 10; run += 1) {
+    const started = performance.now();
+    const rows = statement.all(userId, PAGE_SIZE, 0);
+    const elapsed = performance.now() - started;
+    if (run >= 10) {
+      values.push(elapsed);
+    }
+    resultSize = Buffer.byteLength(JSON.stringify(rows), 'utf8');
+  }
+  return { ...calculateStats(values), responseBytes: resultSize, measuredRuns: RUNS };
+}
 
-  for (let run = 1; run <= RUNS; run += 1) {
-    const result = await request(path, { headers });
-    times.push(result.duration);
-    bytes = result.bytes;
+function main() {
+  benchmarkDb.exec('PRAGMA journal_mode = OFF');
+  benchmarkDb.exec(`
+    CREATE TABLE tasks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      status TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      user_id INTEGER NOT NULL
+    );
+  `);
+
+  const insert = benchmarkDb.prepare(
+    'INSERT INTO tasks(title, status, created_at, user_id) VALUES (?, ?, ?, ?)'
+  );
+  benchmarkDb.exec('BEGIN');
+  try {
+    for (let index = 1; index <= TASK_COUNT; index += 1) {
+      insert.run(`Task ${index}`, index % 3 === 0 ? 'completed' : 'active',
+        new Date(Date.UTC(2026, 0, 1) + index * 1000).toISOString(), index % 5 === 0 ? 2 : 1);
+    }
+    benchmarkDb.exec('COMMIT');
+  } catch (error) {
+    benchmarkDb.exec('ROLLBACK');
+    throw error;
   }
 
-  return {
-    endpoint: name,
-    bytes,
-    ...calculateStats(times)
+  const baselineSql = `
+    SELECT id, title, status, created_at
+    FROM tasks NOT INDEXED
+    WHERE user_id = ?
+    ORDER BY created_at DESC, id DESC
+    LIMIT ? OFFSET ?
+  `;
+  const optimizedSql = `
+    SELECT id, title, status, created_at
+    FROM tasks
+    WHERE user_id = ?
+    ORDER BY created_at DESC, id DESC
+    LIMIT ? OFFSET ?
+  `;
+  const baselineStatement = benchmarkDb.prepare(baselineSql);
+  const baselinePlan = benchmarkDb.prepare(`EXPLAIN QUERY PLAN ${baselineSql}`).all(1, PAGE_SIZE, 0);
+
+  benchmarkDb.exec('CREATE INDEX idx_tasks_user_created_id ON tasks(user_id, created_at DESC, id DESC)');
+  benchmarkDb.exec('ANALYZE');
+  const optimizedStatement = benchmarkDb.prepare(optimizedSql);
+  const optimizedPlan = benchmarkDb.prepare(`EXPLAIN QUERY PLAN ${optimizedSql}`).all(1, PAGE_SIZE, 0);
+
+  const baseline = measure(baselineStatement, 1);
+  const optimized = measure(optimizedStatement, 1);
+  const improvementPercent = optimized.p95Ms > 0
+    ? Number(((baseline.p95Ms - optimized.p95Ms) / baseline.p95Ms * 100).toFixed(2))
+    : 0;
+
+  const output = {
+    applicationVersion: '1.2.1',
+    driver: 'better-sqlite3',
+    generatedAt: new Date().toISOString(),
+    environment: { node: process.version, platform: process.platform, arch: process.arch },
+    dataset: { totalTasks: TASK_COUNT, userTasks: benchmarkDb.prepare('SELECT COUNT(*) AS total FROM tasks WHERE user_id = 1').get().total, pageSize: PAGE_SIZE, runs: RUNS },
+    comparison: {
+      baseline: { name: 'До оптимизации: table scan без индекса', ...baseline, queryPlan: baselinePlan },
+      optimized: { name: 'После оптимизации: составной индекс', ...optimized, queryPlan: optimizedPlan },
+      p95ImprovementPercent: improvementPercent
+    },
+    note: 'Контролируемый локальный benchmark SQLite с тем же драйвером better-sqlite3, который используется приложением. Значения зависят от оборудования и не являются обещанием производительности production-сервера.'
   };
+
+  fs.mkdirSync(path.dirname(outputFile), { recursive: true });
+  fs.writeFileSync(outputFile, `${JSON.stringify(output, null, 2)}\n`);
+  console.log('Сравнение производительности SQLite:');
+  console.table([
+    { Этап: 'До: без индекса', 'Среднее, мс': baseline.averageMs, P50: baseline.p50Ms, P95: baseline.p95Ms, 'Ответ, байт': baseline.responseBytes },
+    { Этап: 'После: с индексом', 'Среднее, мс': optimized.averageMs, P50: optimized.p50Ms, P95: optimized.p95Ms, 'Ответ, байт': optimized.responseBytes }
+  ]);
+  console.log(`Улучшение P95: ${improvementPercent}%`);
+  console.log(`План до: ${baselinePlan.map((row) => row.detail).join(' | ')}`);
+  console.log(`План после: ${optimizedPlan.map((row) => row.detail).join(' | ')}`);
+  console.log(`Результаты сохранены: ${outputFile}`);
 }
 
-async function main() {
-  console.log(`BASE_URL: ${BASE_URL}`);
-  console.log(`TASK_COUNT: ${TASK_COUNT}`);
-  console.log(`RUNS: ${RUNS}`);
-
-  await jsonRequest('/api/health');
-
-  await jsonRequest('/api/auth/register', {
-    method: 'POST',
-    body: JSON.stringify({ email, password })
-  });
-
-  const loginResponse = await jsonRequest('/api/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ email, password })
-  });
-
-  const token = loginResponse.json.token;
-  const authHeaders = {
-    Authorization: `Bearer ${token}`
-  };
-
-  for (let index = 1; index <= TASK_COUNT; index += 1) {
-    await jsonRequest('/api/tasks', {
-      method: 'POST',
-      headers: authHeaders,
-      body: JSON.stringify({
-        title: `Задача для замера ${index}`
-      })
-    });
-  }
-
-  const results = [];
-
-  results.push(await measureEndpoint('GET /api/health', '/api/health', {}));
-
-  results.push(
-    await measureEndpoint(
-      'GET /api/tasks?limit=10',
-      '/api/tasks?page=1&limit=10',
-      authHeaders
-    )
-  );
-
-  results.push(
-    await measureEndpoint(
-      'GET /api/tasks?limit=100',
-      '/api/tasks?page=1&limit=100',
-      authHeaders
-    )
-  );
-
-  console.table(
-    results.map((item) => ({
-      Эндпоинт: item.endpoint,
-      'Среднее, мс': item.avg,
-      'Медиана, мс': item.median,
-      'P95, мс': item.p95,
-      'Размер ответа, байт': item.bytes
-    }))
-  );
-}
-
-main().catch((error) => {
-  console.error('Ошибка замера:', error.message);
+try {
+  main();
+} catch (error) {
+  console.error('Benchmark завершился с ошибкой:', error.message);
   process.exitCode = 1;
-});
+} finally {
+  benchmarkDb.close();
+  fs.rmSync(temporaryDirectory, { recursive: true, force: true });
+}

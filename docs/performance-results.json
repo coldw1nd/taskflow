@@ -1,0 +1,62 @@
+{
+  "applicationVersion": "1.2.1",
+  "driver": "better-sqlite3",
+  "generatedAt": "2026-11-14T14:18:27.648Z",
+  "environment": {
+    "node": "v22.23.3",
+    "platform": "win32",
+    "arch": "x64"
+  },
+  "dataset": {
+    "totalTasks": 5000,
+    "userTasks": 4000,
+    "pageSize": 50,
+    "runs": 100
+  },
+  "comparison": {
+    "baseline": {
+      "name": "До оптимизации: table scan без индекса",
+      "averageMs": 2.952,
+      "p50Ms": 2.896,
+      "p95Ms": 3.273,
+      "minMs": 2.769,
+      "maxMs": 3.884,
+      "responseBytes": 4552,
+      "measuredRuns": 100,
+      "queryPlan": [
+        {
+          "id": 9,
+          "parent": 0,
+          "notused": 216,
+          "detail": "SCAN tasks"
+        },
+        {
+          "id": 25,
+          "parent": 0,
+          "notused": 0,
+          "detail": "USE TEMP B-TREE FOR ORDER BY"
+        }
+      ]
+    },
+    "optimized": {
+      "name": "После оптимизации: составной индекс",
+      "averageMs": 0.316,
+      "p50Ms": 0.303,
+      "p95Ms": 0.346,
+      "minMs": 0.289,
+      "maxMs": 0.769,
+      "responseBytes": 4552,
+      "measuredRuns": 100,
+      "queryPlan": [
+        {
+          "id": 10,
+          "parent": 0,
+          "notused": 139,
+          "detail": "SEARCH tasks USING INDEX idx_tasks_user_created_id (user_id=?)"
+        }
+      ]
+    },
+    "p95ImprovementPercent": 89.43
+  },
+  "note": "Контролируемый локальный benchmark SQLite с тем же драйвером better-sqlite3, который используется приложением. Значения зависят от оборудования и не являются обещанием производительности production-сервера."
+}

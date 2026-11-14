@@ -1,11 +1,27 @@
 const API_BASE = '/api';
-const TOKEN_KEY = 'taskflow_token';
 
-let token = localStorage.getItem(TOKEN_KEY) || '';
+let csrfToken = '';
 let currentStatusFilter = '';
+let taskLoadSequence = 0;
+let tagLoadSequence = 0;
+let refreshPromise = null;
+let activeUserId = null;
+let tagCacheUserId = null;
+let tagCacheData = null;
+let tagCacheExpiresAt = 0;
 
 function $(id) {
   return document.getElementById(id);
+}
+
+class ApiClientError extends Error {
+  constructor(message, status, code, requestId) {
+    super(message);
+    this.name = 'ApiClientError';
+    this.status = status;
+    this.code = code;
+    this.requestId = requestId;
+  }
 }
 
 function showError(element, message) {
@@ -18,51 +34,114 @@ function clearError(element) {
   element.classList.add('hidden');
 }
 
-function setToken(value) {
-  token = value;
-  localStorage.setItem(TOKEN_KEY, value);
+function explainError(error) {
+  if (error.status === 401) {
+    return 'Сеанс завершён. Войдите в систему повторно.';
+  }
+  if (error.status === 403) {
+    return 'Недостаточно прав для выполнения этой операции.';
+  }
+  if (error.status === 404) {
+    return 'Запрошенный объект не найден или недоступен.';
+  }
+  if (error.status === 408) {
+    return 'Сервер не ответил вовремя. Проверьте подключение и повторите запрос.';
+  }
+  if (error.status === 429) {
+    return 'Слишком много запросов. Подождите и повторите попытку.';
+  }
+  if (error.status >= 500) {
+    return `Ошибка сервера. Повторите попытку позже. Код запроса: ${error.requestId || 'не указан'}.`;
+  }
+  return error.message || 'Не удалось выполнить запрос.';
 }
 
-function clearToken() {
-  token = '';
-  localStorage.removeItem(TOKEN_KEY);
-}
+async function rawApi(path, options = {}) {
+  const method = options.method || 'GET';
+  const headers = { Accept: 'application/json', ...(options.headers || {}) };
+  const isMutation = !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase());
 
-async function api(path, options = {}) {
-  const headers = {
-    'Content-Type': 'application/json',
-    ...(options.headers || {})
-  };
-
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (isMutation && csrfToken) {
+    headers['X-CSRF-Token'] = csrfToken;
   }
 
   let response;
-
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 12000);
   try {
     response = await fetch(API_BASE + path, {
-      method: options.method || 'GET',
+      method,
       headers,
-      body: options.body ? JSON.stringify(options.body) : undefined
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: controller.signal,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body)
     });
   } catch (error) {
-    throw new Error('Сервер недоступен. Проверьте, запущен ли бэкенд.');
+    if (error.name === 'AbortError') {
+      throw new ApiClientError('Истекло время ожидания ответа сервера.', 408, 'REQUEST_TIMEOUT');
+    }
+    throw new ApiClientError('Не удалось связаться с сервером. Проверьте подключение и повторите попытку.', 0, 'NETWORK_ERROR');
+  } finally {
+    window.clearTimeout(timeoutId);
   }
 
   if (response.status === 204) {
     return null;
   }
-
   const data = await response.json().catch(() => ({}));
-
   if (!response.ok) {
-    throw new Error(
-      data?.error?.message || `Ошибка запроса: ${response.status}`
+    throw new ApiClientError(
+      data?.error?.message || `Ошибка HTTP ${response.status}`,
+      response.status,
+      data?.error?.code,
+      data?.error?.requestId || response.headers.get('X-Request-Id')
     );
   }
-
   return data;
+}
+
+async function refreshSession() {
+  if (!refreshPromise) {
+    refreshPromise = rawApi('/auth/refresh', { method: 'POST' })
+      .then((data) => {
+        csrfToken = data.csrfToken;
+        return data;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
+}
+
+async function api(path, options = {}) {
+  try {
+    return await rawApi(path, options);
+  } catch (error) {
+    const method = (options.method || 'GET').toUpperCase();
+    const authRoute = ['/auth/login', '/auth/register', '/auth/csrf', '/auth/refresh', '/auth/logout'].includes(path);
+    if (error.status === 401 && !authRoute) {
+      try {
+        await refreshSession();
+        return await rawApi(path, options);
+      } catch (refreshError) {
+        if (refreshError.status === 401 || refreshError.status === 403) {
+          csrfToken = '';
+          showAuthView();
+        }
+        throw refreshError;
+      }
+    }
+    if (error.status >= 500 && error.status <= 599 && ['GET', 'HEAD'].includes(method) && !authRoute) {
+      await new Promise((resolve) => window.setTimeout(resolve, 400));
+      return rawApi(path, options);
+    }
+    throw error;
+  }
 }
 
 function showAuthView() {
@@ -75,34 +154,71 @@ function showAppView() {
   $('app-view').classList.remove('hidden');
 }
 
-async function enterApp(email) {
-  $('user-email').textContent = email;
-  showAppView();
-  await loadAll();
+function roleLabel(role) {
+  return ({ user: 'Пользователь', manager: 'Менеджер', admin: 'Администратор' })[role] || 'Пользователь';
 }
 
-async function tryEnterApp() {
+async function enterApp(user) {
+  if (activeUserId !== user.id) {
+    tagCacheUserId = null;
+    tagCacheData = null;
+    tagCacheExpiresAt = 0;
+  }
+  activeUserId = user.id;
+  $('user-email').textContent = user.email;
+  $('user-role').textContent = roleLabel(user.role);
+  showAppView();
+  const canSeeSummary = ['manager', 'admin'].includes(user.role);
+  $('admin-summary-card').classList.toggle('hidden', !canSeeSummary);
+  $('security-report-admin-card').classList.toggle('hidden', user.role !== 'admin');
+  await loadAll();
+  if (canSeeSummary) {
+    await loadAdminSummary();
+  }
+  if (user.role === 'admin') {
+    await loadSecurityReports();
+  }
+}
+
+async function initializeAuth() {
   try {
-    const user = await api('/auth/me');
-    await enterApp(user.email);
+    const csrf = await rawApi('/auth/csrf');
+    csrfToken = csrf.csrfToken;
   } catch (error) {
-    clearToken();
+    showAuthView();
+    showError($('auth-message'), explainError(error));
+    return;
+  }
+  try {
+    const user = await rawApi('/auth/me');
+    await enterApp(user);
+    return;
+  } catch (error) {
+    if (error.status !== 401) {
+      showAuthView();
+      if (error.status !== 0) {
+        showError($('auth-message'), explainError(error));
+      }
+      return;
+    }
+  }
+
+  try {
+    const refreshed = await refreshSession();
+    const user = await rawApi('/auth/me');
+    await enterApp(user || refreshed.user);
+  } catch (error) {
     showAuthView();
   }
 }
 
 async function loadAll() {
-  await Promise.all([loadTags(), loadTasks()]);
+  await Promise.all([loadTags(true), loadTasks()]);
 }
 
 function formatDate(value) {
   const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return date.toLocaleString('ru-RU');
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('ru-RU');
 }
 
 function renderTask(task) {
@@ -115,37 +231,31 @@ function renderTask(task) {
   const checkbox = document.createElement('input');
   checkbox.type = 'checkbox';
   checkbox.checked = task.status === 'completed';
-
+  checkbox.setAttribute('aria-label', `Статус задачи: ${task.title}`);
   checkbox.addEventListener('change', async () => {
     checkbox.disabled = true;
-
     try {
       await api(`/tasks/${task.id}`, {
         method: 'PATCH',
-        body: {
-          status: checkbox.checked ? 'completed' : 'active'
-        }
+        body: { status: checkbox.checked ? 'completed' : 'active' }
       });
-
       await loadTasks();
     } catch (error) {
-      alert(error.message);
+      showError($('global-message'), explainError(error));
+      checkbox.checked = !checkbox.checked;
+    } finally {
       checkbox.disabled = false;
     }
   });
 
   const content = document.createElement('div');
   content.className = 'task-content';
-
   const title = document.createElement('span');
   title.textContent = task.title;
-  title.className = `task-title ${
-    task.status === 'completed' ? 'completed' : ''
-  }`;
+  title.className = `task-title ${task.status === 'completed' ? 'completed' : ''}`;
 
   const meta = document.createElement('div');
   meta.className = 'task-meta';
-
   const created = document.createElement('div');
   created.textContent = `Создана: ${formatDate(task.created_at)}`;
   meta.appendChild(created);
@@ -153,14 +263,9 @@ function renderTask(task) {
   if (task.deadline) {
     const deadline = document.createElement('div');
     deadline.textContent = `Дедлайн: ${formatDate(task.deadline)}`;
-
-    if (
-      task.status === 'active' &&
-      new Date(task.deadline).getTime() < Date.now()
-    ) {
+    if (task.status === 'active' && new Date(task.deadline).getTime() < Date.now()) {
       deadline.classList.add('overdue');
     }
-
     meta.appendChild(deadline);
   }
 
@@ -170,264 +275,345 @@ function renderTask(task) {
     meta.appendChild(completedAt);
   }
 
-  if (task.tags && task.tags.length > 0) {
+  if (task.tags?.length) {
     const tags = document.createElement('div');
     tags.textContent = `Теги: ${task.tags.map((tag) => tag.name).join(', ')}`;
     meta.appendChild(tags);
   }
 
-  content.appendChild(title);
-  content.appendChild(meta);
-
-  main.appendChild(checkbox);
-  main.appendChild(content);
+  content.append(title, meta);
+  main.append(checkbox, content);
 
   const deleteButton = document.createElement('button');
+  deleteButton.type = 'button';
   deleteButton.textContent = 'Удалить';
   deleteButton.className = 'task-delete-btn';
-
   deleteButton.addEventListener('click', async () => {
-    if (!confirm('Удалить задачу?')) {
+    if (!window.confirm('Удалить задачу?')) {
       return;
     }
-
+    deleteButton.disabled = true;
     try {
-      await api(`/tasks/${task.id}`, {
-        method: 'DELETE'
-      });
-
+      await api(`/tasks/${task.id}`, { method: 'DELETE' });
       await loadTasks();
     } catch (error) {
-      alert(error.message);
+      showError($('global-message'), explainError(error));
+    } finally {
+      deleteButton.disabled = false;
     }
   });
 
-  li.appendChild(main);
-  li.appendChild(deleteButton);
-
+  li.append(main, deleteButton);
   $('task-list').appendChild(li);
 }
 
 async function loadTasks() {
+  const sequence = ++taskLoadSequence;
   const list = $('task-list');
   const loading = $('tasks-loading');
   const empty = $('tasks-empty');
-  const error = $('tasks-error');
-
-  list.innerHTML = '';
-  clearError(error);
+  const errorElement = $('tasks-error');
+  list.replaceChildren();
+  clearError(errorElement);
   empty.classList.add('hidden');
   loading.classList.remove('hidden');
 
   try {
     const query = new URLSearchParams();
-
     if (currentStatusFilter) {
       query.set('status', currentStatusFilter);
     }
-
     query.set('limit', '100');
-
     const data = await api(`/tasks?${query.toString()}`);
-
+    if (sequence !== taskLoadSequence) {
+      return;
+    }
     if (!data.items.length) {
       empty.classList.remove('hidden');
       return;
     }
-
     data.items.forEach(renderTask);
-  } catch (err) {
-    showError(error, err.message);
+  } catch (error) {
+    if (sequence === taskLoadSequence) {
+      showError(errorElement, explainError(error));
+    }
   } finally {
-    loading.classList.add('hidden');
+    if (sequence === taskLoadSequence) {
+      loading.classList.add('hidden');
+    }
   }
 }
 
 function renderTagCheckboxes(tags) {
   const container = $('tag-checkboxes');
-  container.innerHTML = '';
-
+  container.replaceChildren();
   if (!tags.length) {
     container.textContent = 'Тегов пока нет. Создайте тег ниже.';
     return;
   }
-
   container.className = 'tag-checkboxes';
-
-  for (const tag of tags) {
+  tags.forEach((tag) => {
     const label = document.createElement('label');
     label.className = 'tag-checkbox';
-
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.value = tag.id;
-
     const text = document.createElement('span');
     text.textContent = tag.name;
-
-    label.appendChild(checkbox);
-    label.appendChild(text);
-
+    label.append(checkbox, text);
     container.appendChild(label);
-  }
+  });
 }
 
 function renderTagList(tags) {
   const list = $('tag-list');
-  list.innerHTML = '';
-
+  list.replaceChildren();
   if (!tags.length) {
     const li = document.createElement('li');
     li.textContent = 'Тегов пока нет.';
     list.appendChild(li);
     return;
   }
-
-  for (const tag of tags) {
+  tags.forEach((tag) => {
     const li = document.createElement('li');
     li.className = 'tag-item';
-
     const name = document.createElement('span');
     name.textContent = tag.name;
-
     const deleteButton = document.createElement('button');
+    deleteButton.type = 'button';
     deleteButton.textContent = 'Удалить';
     deleteButton.className = 'tag-delete-btn';
-
     deleteButton.addEventListener('click', async () => {
-      if (!confirm(`Удалить тег "${tag.name}"?`)) {
+      if (!window.confirm(`Удалить тег "${tag.name}"?`)) {
         return;
       }
-
       try {
-        await api(`/tags/${tag.id}`, {
-          method: 'DELETE'
-        });
-
-        await loadTags();
-        await loadTasks();
+        await api(`/tags/${tag.id}`, { method: 'DELETE' });
+        await Promise.all([loadTags(true), loadTasks()]);
       } catch (error) {
-        alert(error.message);
+        showError($('global-message'), explainError(error));
       }
     });
-
-    li.appendChild(name);
-    li.appendChild(deleteButton);
-
+    li.append(name, deleteButton);
     list.appendChild(li);
-  }
+  });
 }
 
-async function loadTags() {
+async function loadTags(forceRefresh = false) {
+  const sequence = ++tagLoadSequence;
+  if (!forceRefresh && tagCacheUserId === activeUserId && tagCacheData && Date.now() < tagCacheExpiresAt) {
+    renderTagList(tagCacheData);
+    renderTagCheckboxes(tagCacheData);
+    return;
+  }
   try {
     const tags = await api('/tags');
+    if (sequence !== tagLoadSequence) {
+      return;
+    }
+    tagCacheUserId = activeUserId;
+    tagCacheData = tags;
+    tagCacheExpiresAt = Date.now() + 60000;
     renderTagList(tags);
     renderTagCheckboxes(tags);
   } catch (error) {
-    showError($('global-message'), error.message);
+    if (sequence === tagLoadSequence) {
+      showError($('global-message'), explainError(error));
+    }
+  }
+}
+
+async function loadAdminSummary() {
+  try {
+    const summary = await api('/admin/summary');
+    $('summary-users').textContent = summary.users_count;
+    $('summary-tasks').textContent = summary.tasks_count;
+    $('summary-active-tasks').textContent = summary.active_tasks_count;
+    $('summary-security-reports').textContent = summary.new_security_reports_count;
+  } catch (error) {
+    showError($('global-message'), explainError(error));
+  }
+}
+
+async function loadSecurityReports() {
+  try {
+    const reports = await api('/security-reports');
+    const list = $('security-report-list');
+    list.replaceChildren();
+    if (!reports.length) {
+      const empty = document.createElement('li');
+      empty.textContent = 'Новых сообщений нет.';
+      list.appendChild(empty);
+      return;
+    }
+    reports.forEach((report) => {
+      const item = document.createElement('li');
+      item.className = 'report-item';
+      const description = document.createElement('p');
+      description.textContent = report.description;
+      const meta = document.createElement('small');
+      meta.textContent = `${report.reporter_email || 'Без email'} · ${report.status} · ${formatDate(report.created_at)}`;
+      item.append(meta, description);
+      const status = document.createElement('select');
+      ['new', 'reviewing', 'resolved'].forEach((value) => {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = value;
+        option.selected = report.status === value;
+        status.appendChild(option);
+      });
+      status.addEventListener('change', async () => {
+        try {
+          await api(`/security-reports/${report.id}/status`, { method: 'PATCH', body: { status: status.value } });
+          await loadSecurityReports();
+          await loadAdminSummary();
+        } catch (error) {
+          showError($('global-message'), explainError(error));
+        }
+      });
+      item.appendChild(status);
+      list.appendChild(item);
+    });
+  } catch (error) {
+    showError($('global-message'), explainError(error));
   }
 }
 
 async function handleLogin(event) {
   event.preventDefault();
   clearError($('auth-message'));
-
-  const email = $('login-email').value.trim();
-  const password = $('login-password').value;
-
   try {
-    const data = await api('/auth/login', {
+    const data = await rawApi('/auth/login', {
       method: 'POST',
-      body: { email, password }
+      body: { email: $('login-email').value.trim(), password: $('login-password').value }
     });
-
-    setToken(data.token);
-    await enterApp(data.user.email);
+    csrfToken = data.csrfToken;
+    $('login-password').value = '';
+    await enterApp(data.user);
   } catch (error) {
-    showError($('auth-message'), error.message);
+    showError($('auth-message'), explainError(error));
   }
 }
 
 async function handleRegister(event) {
   event.preventDefault();
   clearError($('auth-message'));
-
   const email = $('register-email').value.trim();
   const password = $('register-password').value;
-
   try {
-    await api('/auth/register', {
-      method: 'POST',
-      body: { email, password }
-    });
-
-    const loginData = await api('/auth/login', {
-      method: 'POST',
-      body: { email, password }
-    });
-
-    setToken(loginData.token);
-    await enterApp(loginData.user.email);
+    await rawApi('/auth/register', { method: 'POST', body: { email, password } });
+    const data = await rawApi('/auth/login', { method: 'POST', body: { email, password } });
+    csrfToken = data.csrfToken;
+    $('register-password').value = '';
+    await enterApp(data.user);
   } catch (error) {
-    showError($('auth-message'), error.message);
+    showError($('auth-message'), explainError(error));
   }
 }
 
 async function handleCreateTask(event) {
   event.preventDefault();
   clearError($('global-message'));
-
   const title = $('task-title').value.trim();
   const deadline = $('task-deadline').value || null;
-
-  const tagIds = Array.from(
-    document.querySelectorAll('#tag-checkboxes input:checked')
-  ).map((input) => Number(input.value));
-
+  const tagIds = Array.from(document.querySelectorAll('#tag-checkboxes input:checked'))
+    .map((input) => Number(input.value));
   if (!title) {
-    showError($('global-message'), 'Введите название задачи');
+    showError($('global-message'), 'Введите название задачи.');
     return;
   }
-
   try {
-    await api('/tasks', {
-      method: 'POST',
-      body: {
-        title,
-        deadline,
-        tagIds
-      }
-    });
-
+    await api('/tasks', { method: 'POST', body: { title, deadline, tagIds } });
     $('task-form').reset();
     await loadTasks();
   } catch (error) {
-    showError($('global-message'), error.message);
+    showError($('global-message'), explainError(error));
   }
 }
 
 async function handleCreateTag(event) {
   event.preventDefault();
   clearError($('global-message'));
-
   const name = $('tag-name').value.trim();
-
   if (!name) {
-    showError($('global-message'), 'Введите название тега');
+    showError($('global-message'), 'Введите название тега.');
     return;
   }
-
   try {
-    await api('/tags', {
-      method: 'POST',
-      body: { name }
-    });
-
+    await api('/tags', { method: 'POST', body: { name } });
     $('tag-form').reset();
-    await loadTags();
+    await loadTags(true);
   } catch (error) {
-    showError($('global-message'), error.message);
+    showError($('global-message'), explainError(error));
   }
+}
+
+async function handleSecurityReport(event) {
+  event.preventDefault();
+  const status = $('security-report-status');
+  clearError(status);
+  try {
+    await api('/security-reports', {
+      method: 'POST',
+      body: {
+        email: $('reporter-email').value.trim(),
+        description: $('report-description').value.trim()
+      }
+    });
+    $('security-report-form').reset();
+    status.classList.remove('error', 'hidden');
+    status.classList.add('success-message');
+    status.textContent = 'Сообщение отправлено. Спасибо за обратную связь.';
+  } catch (error) {
+    showError(status, explainError(error));
+  }
+}
+
+async function handlePasswordChange(event) {
+  event.preventDefault();
+  const status = $('password-change-status');
+  clearError(status);
+  try {
+    await api('/auth/change-password', {
+      method: 'POST',
+      body: {
+        currentPassword: $('current-password').value,
+        newPassword: $('new-password').value
+      }
+    });
+    $('password-change-form').reset();
+    activeUserId = null;
+    tagCacheUserId = null;
+    tagCacheData = null;
+    tagCacheExpiresAt = 0;
+    csrfToken = '';
+    showAuthView();
+    const csrf = await rawApi('/auth/csrf');
+    csrfToken = csrf.csrfToken;
+    showError($('auth-message'), 'Пароль изменён. Все активные сеансы завершены. Войдите с новым паролем.');
+  } catch (error) {
+    showError(status, explainError(error));
+  }
+}
+
+async function handleLogout() {
+  try {
+    await api('/auth/logout', { method: 'POST' });
+  } catch (error) {
+    // The browser session may already be expired; the local view still closes.
+  }
+  csrfToken = '';
+  activeUserId = null;
+  tagCacheUserId = null;
+  tagCacheData = null;
+  tagCacheExpiresAt = 0;
+  try {
+    const csrf = await rawApi('/auth/csrf');
+    csrfToken = csrf.csrfToken;
+  } catch (error) {
+    // Public security feedback stays available when the server is reachable again.
+  }
+  showAuthView();
 }
 
 function bindEvents() {
@@ -436,40 +622,29 @@ function bindEvents() {
     $('register-form').classList.add('hidden');
     clearError($('auth-message'));
   });
-
   $('show-register').addEventListener('click', () => {
     $('register-form').classList.remove('hidden');
     $('login-form').classList.add('hidden');
     clearError($('auth-message'));
   });
-
   $('login-form').addEventListener('submit', handleLogin);
   $('register-form').addEventListener('submit', handleRegister);
-
-  $('logout-btn').addEventListener('click', () => {
-    clearToken();
-    showAuthView();
-  });
-
+  $('logout-btn').addEventListener('click', handleLogout);
   $('task-form').addEventListener('submit', handleCreateTask);
   $('tag-form').addEventListener('submit', handleCreateTag);
-
+  $('password-change-form').addEventListener('submit', handlePasswordChange);
+  $('security-report-form').addEventListener('submit', handleSecurityReport);
   $('status-filter').addEventListener('change', (event) => {
     currentStatusFilter = event.target.value;
     loadTasks();
   });
-
-  $('refresh-tasks').addEventListener('click', () => {
-    loadTasks();
-  });
+  $('refresh-tasks').addEventListener('click', loadTasks);
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
   bindEvents();
-
-  if (token) {
-    await tryEnterApp();
-  } else {
-    showAuthView();
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/service-worker.js').catch(() => {});
   }
+  await initializeAuth();
 });

@@ -1,10 +1,24 @@
 const { db } = require('../db');
 const { ApiError, notFoundError } = require('../utils/errors');
 const { writeAuditLog } = require('../utils/audit');
+const TtlCache = require('../utils/ttl-cache');
+const config = require('../config');
+const taskRepository = require('../repositories/task-repository');
+
+const taskListCache = new TtlCache({ ttlMs: config.taskCacheTtlMs, maxEntries: 500 });
+
+function invalidateUserTaskCache(userId) {
+  taskListCache.deletePrefix(`${userId}:`);
+}
+
 
 function normalizeDeadline(value) {
-  if (value === undefined) return undefined;
-  if (value === null || value === '') return null;
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value === null || value === '') {
+    return null;
+  }
 
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
@@ -15,7 +29,9 @@ function normalizeDeadline(value) {
 
 function verifyTagsOwnership(tagIds, userId) {
   const uniqueIds = [...new Set(tagIds)];
-  if (uniqueIds.length === 0) return;
+  if (uniqueIds.length === 0) {
+    return;
+  }
 
   const placeholders = uniqueIds.map(() => '?').join(',');
   const result = db.prepare(
@@ -33,43 +49,13 @@ function replaceTaskTags(taskId, tagIds, userId) {
   db.prepare('DELETE FROM task_tags WHERE task_id = ?').run(taskId);
 
   const insert = db.prepare('INSERT INTO task_tags(task_id, tag_id) VALUES (?, ?)');
-  for (const tagId of uniqueIds) insert.run(taskId, tagId);
+  for (const tagId of uniqueIds) {
+    insert.run(taskId, tagId);
+  }
 }
 
 function getTaskById(taskId, userId) {
-  const task = db.prepare(
-    'SELECT * FROM tasks WHERE id = ? AND user_id = ?'
-  ).get(taskId, userId);
-  if (!task) return null;
-
-  const tags = db.prepare(`
-    SELECT tags.id, tags.name
-    FROM tags
-    JOIN task_tags ON task_tags.tag_id = tags.id
-    WHERE task_tags.task_id = ? AND tags.user_id = ?
-    ORDER BY tags.name
-  `).all(taskId, userId);
-
-  return { ...task, tags };
-}
-
-function attachTags(tasks, userId) {
-  if (tasks.length === 0) return [];
-  const ids = tasks.map((task) => task.id);
-  const placeholders = ids.map(() => '?').join(',');
-  const rows = db.prepare(`
-    SELECT tt.task_id, tags.id, tags.name
-    FROM task_tags AS tt
-    JOIN tags ON tags.id = tt.tag_id
-    WHERE tt.task_id IN (${placeholders}) AND tags.user_id = ?
-    ORDER BY tags.name
-  `).all(...ids, userId);
-
-  const grouped = new Map(tasks.map((task) => [task.id, { ...task, tags: [] }]));
-  for (const row of rows) {
-    grouped.get(row.task_id)?.tags.push({ id: row.id, name: row.name });
-  }
-  return tasks.map((task) => grouped.get(task.id));
+  return taskRepository.findById(taskId, userId);
 }
 
 const createTaskTx = db.transaction(({ input, userId }) => {
@@ -86,7 +72,9 @@ const createTaskTx = db.transaction(({ input, userId }) => {
   `).run(input.title, deadline, createdAt, userId);
 
   const taskId = Number(info.lastInsertRowid);
-  if (input.tagIds?.length) replaceTaskTags(taskId, input.tagIds, userId);
+  if (input.tagIds?.length) {
+    replaceTaskTags(taskId, input.tagIds, userId);
+  }
   writeAuditLog({
     userId,
     action: 'task.created',
@@ -101,7 +89,9 @@ const updateTaskTx = db.transaction(({ taskId, userId, input }) => {
   const current = db.prepare(
     'SELECT * FROM tasks WHERE id = ? AND user_id = ?'
   ).get(taskId, userId);
-  if (!current) return null;
+  if (!current) {
+    return null;
+  }
 
   const title = input.title ?? current.title;
   const status = input.status ?? current.status;
@@ -144,7 +134,9 @@ const deleteTaskTx = db.transaction(({ taskId, userId }) => {
   const current = db.prepare(
     'SELECT id FROM tasks WHERE id = ? AND user_id = ?'
   ).get(taskId, userId);
-  if (!current) return false;
+  if (!current) {
+    return false;
+  }
 
   db.prepare('DELETE FROM tasks WHERE id = ? AND user_id = ?').run(taskId, userId);
   writeAuditLog({
@@ -160,7 +152,9 @@ const replaceTagsTx = db.transaction(({ taskId, userId, tagIds }) => {
   const task = db.prepare(
     'SELECT id FROM tasks WHERE id = ? AND user_id = ?'
   ).get(taskId, userId);
-  if (!task) return false;
+  if (!task) {
+    return false;
+  }
 
   replaceTaskTags(taskId, tagIds, userId);
   writeAuditLog({
@@ -175,63 +169,61 @@ const replaceTagsTx = db.transaction(({ taskId, userId, tagIds }) => {
 
 function createTask(input, userId) {
   const taskId = createTaskTx({ input, userId });
+  invalidateUserTaskCache(userId);
   return getTaskById(taskId, userId);
 }
 
 function listTasks(query, userId) {
-  const where = ['t.user_id = ?'];
-  const params = [userId];
-
-  if (query.status) {
-    where.push('t.status = ?');
-    params.push(query.status);
-  }
-  if (query.tag_id) {
-    where.push(`EXISTS (
-      SELECT 1 FROM task_tags AS tt WHERE tt.task_id = t.id AND tt.tag_id = ?
-    )`);
-    params.push(query.tag_id);
-  }
-
-  const whereSql = where.join(' AND ');
-  const total = db.prepare(
-    `SELECT COUNT(*) AS total FROM tasks AS t WHERE ${whereSql}`
-  ).get(...params).total;
-  const items = db.prepare(`
-    SELECT t.* FROM tasks AS t
-    WHERE ${whereSql}
-    ORDER BY t.created_at DESC, t.id DESC
-    LIMIT ? OFFSET ?
-  `).all(...params, query.limit, (query.page - 1) * query.limit);
-
-  return {
-    items: attachTags(items, userId),
+  const cacheKey = `${userId}:${JSON.stringify({
+    status: query.status || null,
+    tagId: query.tag_id || null,
     page: query.page,
-    limit: query.limit,
-    total: Number(total)
-  };
+    limit: query.limit
+  })}`;
+  return taskListCache.getOrSet(cacheKey, () => taskRepository.listForUser({
+    userId,
+    status: query.status,
+    tagId: query.tag_id,
+    page: query.page,
+    limit: query.limit
+  }));
+}
+
+function getTaskCacheStats() {
+  return taskListCache.getStats();
 }
 
 function getTask(taskId, userId) {
   const task = getTaskById(taskId, userId);
-  if (!task) throw notFoundError();
+  if (!task) {
+    throw notFoundError();
+  }
   return task;
 }
 
 function updateTask(taskId, userId, input) {
   const task = updateTaskTx({ taskId, userId, input });
-  if (!task) throw notFoundError();
+  if (!task) {
+    throw notFoundError();
+  }
+  invalidateUserTaskCache(userId);
   return task;
 }
 
 function replaceTaskTagSet(taskId, userId, tagIds) {
   const found = replaceTagsTx({ taskId, userId, tagIds });
-  if (!found) throw notFoundError();
+  if (!found) {
+    throw notFoundError();
+  }
+  invalidateUserTaskCache(userId);
   return getTaskById(taskId, userId);
 }
 
 function deleteTask(taskId, userId) {
-  if (!deleteTaskTx({ taskId, userId })) throw notFoundError();
+  if (!deleteTaskTx({ taskId, userId })) {
+    throw notFoundError();
+  }
+  invalidateUserTaskCache(userId);
 }
 
 module.exports = {
@@ -240,5 +232,7 @@ module.exports = {
   getTask,
   updateTask,
   replaceTaskTagSet,
-  deleteTask
+  deleteTask,
+  invalidateUserTaskCache,
+  getTaskCacheStats
 };
