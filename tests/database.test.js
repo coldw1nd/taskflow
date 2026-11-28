@@ -26,7 +26,9 @@ describe('SQLite schema and integrity', () => {
       '001_core.sql',
       '002_audit_log.sql',
       '003_query_indexes.sql',
-      '004_access_sessions_security.sql'
+      '004_access_sessions_security.sql',
+      '005_observability_product_analytics.sql',
+      '006_feedback_status_index.sql'
     ]);
     expect(testDb.prepare('SELECT COUNT(*) AS count FROM schema_migration_reverts').get().count).toBe(0);
   });
@@ -40,6 +42,8 @@ describe('SQLite schema and integrity', () => {
     expect(names).toContain('idx_task_tags_tag_task');
     expect(names).toContain('idx_auth_sessions_user_active');
     expect(names).toContain('idx_security_reports_status_created');
+    expect(names).toContain('idx_product_events_actor_created');
+    expect(names).toContain('idx_product_feedback_status_created');
   });
 
   test('RBAC role column accepts only known roles', () => {

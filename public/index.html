@@ -13,6 +13,16 @@
     <h1>TaskFlow</h1>
     <p class="subtitle">Личный список задач с защищённым доступом</p>
 
+    <section class="card analytics-consent hidden" id="analytics-consent-banner" aria-labelledby="analytics-consent-title">
+      <h2 id="analytics-consent-title">Настройки аналитики</h2>
+      <p class="hint">С согласия пользователя приложение собирает только события использования: открытие приложения, создание и завершение задач, создание тегов и применение фильтра. Названия задач, email, пароли и токены не передаются. Согласие можно изменить в любой момент.</p>
+      <p id="analytics-consent-status" class="hint" role="status">Сбор пользовательских событий отключён.</p>
+      <div class="filter-actions">
+        <button type="button" id="analytics-accept">Разрешить сбор событий</button>
+        <button type="button" id="analytics-decline" class="secondary-button">Отказаться</button>
+      </div>
+    </section>
+
     <section id="auth-view" class="card hidden">
       <div class="tabs">
         <button type="button" id="show-login">Вход</button>
@@ -105,12 +115,58 @@
       </section>
 
       <section class="card">
+        <h2>Обратная связь</h2>
+        <p class="hint">Выберите категорию обращения и опишите предложение или проблему. Не указывайте пароли и другие секреты.</p>
+        <form id="product-feedback-form" class="form">
+          <label>Категория
+            <select id="feedback-category" required>
+              <option value="feature_request">Новая возможность</option>
+              <option value="improvement">Предложение по улучшению</option>
+              <option value="complaint">Жалоба</option>
+              <option value="support">Вопрос в поддержку</option>
+            </select>
+          </label>
+          <label>Оценка сценария
+            <select id="feedback-rating">
+              <option value="">Без оценки</option>
+              <option value="1">1 — очень плохо</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+              <option value="5">5 — отлично</option>
+            </select>
+          </label>
+          <label>Сообщение<textarea id="feedback-message" rows="4" minlength="10" maxlength="2000" required></textarea></label>
+          <button type="submit">Отправить отзыв</button>
+        </form>
+        <p id="product-feedback-status" class="hidden" role="status"></p>
+      </section>
+
+      <section class="card">
         <h2>Теги</h2>
         <form id="tag-form" class="form">
           <label>Название тега<input type="text" id="tag-name" maxlength="50" required /></label>
           <button type="submit">Создать тег</button>
         </form>
         <ul id="tag-list"></ul>
+      </section>
+
+      <section id="product-analytics-card" class="card hidden">
+        <h2>Пользовательская аналитика за 30 дней</h2>
+        <div class="stats-grid analytics-stats">
+          <div><strong id="analytics-dau">0</strong><span>DAU</span></div>
+          <div><strong id="analytics-wau">0</strong><span>WAU</span></div>
+          <div><strong id="analytics-mau">0</strong><span>MAU</span></div>
+        </div>
+        <h3>События</h3>
+        <ul id="analytics-events"></ul>
+        <h3>Воронка</h3>
+        <ol id="analytics-funnel"></ol>
+      </section>
+
+      <section id="product-feedback-admin-card" class="card hidden">
+        <h2>Обратная связь пользователей</h2>
+        <ul id="product-feedback-list"></ul>
       </section>
 
       <section id="security-report-admin-card" class="card hidden">
@@ -123,6 +179,8 @@
       <a href="/api/docs">Документация API</a>
       <span> · </span>
       <a href="/openapi.yaml">OpenAPI</a>
+      <span> · </span>
+      <button type="button" id="analytics-settings-btn" class="link-button">Настройки аналитики</button>
     </footer>
   </main>
   <script src="/app.js" defer></script>

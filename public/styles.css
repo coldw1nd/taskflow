@@ -12,6 +12,9 @@ button { padding: 10px 14px; border: 0; border-radius: 8px; background: #2563eb;
 button:hover { opacity: .92; }
 button:disabled { opacity: .55; cursor: wait; }
 .secondary-button { background: #475569; }
+.link-button { padding: 0; background: transparent; color: #1d4ed8; text-decoration: underline; }
+.analytics-consent { border-color: #93c5fd; }
+.analytics-stats { max-width: 520px; margin: 12px 0; }
 .error { color: #991b1b; background: #fee2e2; border: 1px solid #fecaca; padding: 10px 12px; border-radius: 8px; }
 .success-message { color: #166534; background: #dcfce7; border: 1px solid #bbf7d0; padding: 10px 12px; border-radius: 8px; }
 .hint { color: #64748b; font-size: 14px; margin: 0; }

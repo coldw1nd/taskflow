@@ -17,6 +17,8 @@ TaskFlow — учебное монолитное веб-приложение д�
 - Repository + Service Layer, middleware pipeline, модуль конфигурации и единый экземпляр SQLite.
 - Миграции, откаты, проверка целостности БД, зашифрованные AES-256-GCM резервные копии, Jest, ESLint и GitHub Actions CI.
 - Контролируемый benchmark сравнения table scan и запроса с составным индексом.
+- Docker Compose для локального запуска приложения, Prometheus, Alertmanager и Grafana; обновление с проверкой доступности и откат к предыдущему образу.
+- Метрики Prometheus, JSON-журналы запросов с request ID, пользовательские события с согласием и форма обратной связи.
 
 ## Требования
 
@@ -60,6 +62,33 @@ npm run user:role -- student@example.com admin
 
 Команда `user:role` предназначена только для локального администратора БД. В production выдавайте доступ ограниченному оператору и не открывайте shell посторонним.
 
+## Локальный Docker-деплой
+
+Подготовьте `.env` на основе `.env.docker.example`, задайте три уникальных секрета и выполните:
+
+```bash
+docker compose config
+docker compose up -d --build
+```
+
+TaskFlow доступен по `http://localhost:3000`, Prometheus — по `http://localhost:9090`, Grafana — по `http://localhost:3001`, Alertmanager — по `http://localhost:9093`. Подробные команды запуска, обновления и отката приведены в `docs/deployment.md`. Порты привязаны только к локальному интерфейсу компьютера.
+
+Для обновления с проверкой health endpoint выполните `npm run deploy`. Для возврата к предыдущему образу — `npm run rollback`.
+
+## Мониторинг и аналитика
+
+Метрики приложения доступны по `/metrics`. Конфигурация Prometheus и дашборд Grafana находятся в `monitoring/`. Оповещения проверяют доступность, долю 5xx и p95 времени ответа. Журналы запросов выдаются в JSON и содержат `request_id`.
+
+Пользовательские события отправляются только после явного согласия. Состав событий, агрегаты DAU/WAU/MAU и правила работы с отзывами описаны в `docs/product-analytics.md`. Сбор событий можно отключить в настройках аналитики внизу интерфейса.
+
+## Нагрузочная проверка
+
+```bash
+npm run load-test
+```
+
+Скрипт выполняет ступенчатую нагрузку на `/api/health` и сохраняет результаты в `docs/load-test-results.json`. Методика и ограничения приведены в `docs/load-test.md`.
+
 ## Проверки
 
 ```powershell
@@ -87,8 +116,8 @@ npm run db:backup
 
 ## Безопасность и ограничения учебной сборки
 
-- Для production необходим HTTPS на reverse proxy/platform; в production включаются Secure cookies и trust proxy. Пример Nginx — `docs/cdn-deployment.md`.
-- Внешняя CDN не подключена: для этого нужны домен, провайдер, DNS и deploy. Подготовлены корректные HTTP-заголовки статики и правила для CDN.
+- Для внешнего production-развертывания необходимы HTTPS на reverse proxy, Secure cookies, firewall и резервные копии вне сервера. Локальный Docker Compose работает по HTTP только на 127.0.0.1.
+- Публичный сервер и домен не настроены: текущий Docker Compose предназначен для локальной демонстрации и не публикует приложение в интернет.
 - Лимитер и cache-aside находятся в памяти одного процесса Node.js. Для нескольких реплик нужны общий Redis cache и shared rate limiter.
 - SQLite подходит для учебного монолита; для высокой конкурентной нагрузки следует перейти на серверную СУБД.
 - Сроки access/refresh cookies задаются в конфигурации; при изменении TTL согласуйте maxAge cookie в `src/utils/cookies.js`.
@@ -103,3 +132,6 @@ npm run db:backup
 - `migrations` — последовательные изменения схемы.
 - `tests` — API и database/security tests.
 - `docs` — матрица ролей, реестр рисков, кэш-стратегия, соглашения и протокол рефакторинга.
+
+
+Резервное копирование и проверка восстановления базы данных описаны в [`docs/deployment.md`](docs/deployment.md). Для локального стенда используются Docker Compose, Prometheus, Grafana и Alertmanager.

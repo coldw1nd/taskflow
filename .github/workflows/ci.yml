@@ -1,8 +1,10 @@
-name: CI
+name: CI-CD
 
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   quality:
@@ -11,7 +13,28 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22.16.0
-      - run: npm install
+          node-version: 22.23.5
+          cache: npm
+      - run: npm ci
       - run: npm run verify
       - run: npm run security:audit
+      - run: docker build --tag taskflow:ci .
+
+  deploy-local:
+    if: ${{ github.event_name != 'pull_request' && vars.ENABLE_LOCAL_DOCKER_DEPLOY == 'true' }}
+    needs: quality
+    runs-on: self-hosted
+    environment: local-docker
+    env:
+      JWT_SECRET: ${{ secrets.TASKFLOW_JWT_SECRET }}
+      ANALYTICS_HASH_SECRET: ${{ secrets.TASKFLOW_ANALYTICS_HASH_SECRET }}
+      BACKUP_ENCRYPTION_KEY: ${{ secrets.TASKFLOW_BACKUP_ENCRYPTION_KEY }}
+      COMPOSE_PROJECT_NAME: taskflow
+      GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.5
+      - run: npm ci
+      - run: npm run deploy

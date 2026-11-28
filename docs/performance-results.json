@@ -1,9 +1,9 @@
 {
   "applicationVersion": "1.2.1",
   "driver": "better-sqlite3",
-  "generatedAt": "2026-11-14T14:18:27.648Z",
+  "generatedAt": "2026-11-27T08:35:17.280Z",
   "environment": {
-    "node": "v22.23.3",
+    "node": "v22.23.5",
     "platform": "win32",
     "arch": "x64"
   },
@@ -16,11 +16,11 @@
   "comparison": {
     "baseline": {
       "name": "До оптимизации: table scan без индекса",
-      "averageMs": 2.952,
-      "p50Ms": 2.896,
-      "p95Ms": 3.273,
-      "minMs": 2.769,
-      "maxMs": 3.884,
+      "averageMs": 3.868,
+      "p50Ms": 3.709,
+      "p95Ms": 4.466,
+      "minMs": 3.531,
+      "maxMs": 4.646,
       "responseBytes": 4552,
       "measuredRuns": 100,
       "queryPlan": [
@@ -40,11 +40,11 @@
     },
     "optimized": {
       "name": "После оптимизации: составной индекс",
-      "averageMs": 0.316,
-      "p50Ms": 0.303,
-      "p95Ms": 0.346,
-      "minMs": 0.289,
-      "maxMs": 0.769,
+      "averageMs": 0.347,
+      "p50Ms": 0.323,
+      "p95Ms": 0.505,
+      "minMs": 0.315,
+      "maxMs": 0.602,
       "responseBytes": 4552,
       "measuredRuns": 100,
       "queryPlan": [
@@ -56,7 +56,7 @@
         }
       ]
     },
-    "p95ImprovementPercent": 89.43
+    "p95ImprovementPercent": 88.69
   },
   "note": "Контролируемый локальный benchmark SQLite с тем же драйвером better-sqlite3, который используется приложением. Значения зависят от оборудования и не являются обещанием производительности production-сервера."
 }

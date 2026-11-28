@@ -1,0 +1,35 @@
+groups:
+  - name: taskflow.rules
+    rules:
+      - alert: TaskFlowUnavailable
+        expr: up{job="taskflow"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: TaskFlow is not responding to Prometheus scrapes
+          description: Check the application container and its logs.
+
+      - alert: TaskFlowHighErrorRate
+        expr: |
+          sum(rate(taskflow_http_requests_total{job="taskflow",status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(taskflow_http_requests_total{job="taskflow"}[5m])), 0.001) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than 5 percent of TaskFlow responses are server errors
+          description: Inspect application logs and correlate entries using request_id.
+
+      - alert: TaskFlowHighP95Latency
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(taskflow_http_request_duration_seconds_bucket{job="taskflow"}[5m]))
+          ) > 1
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: TaskFlow p95 response time is above one second
+          description: Review slow requests, database query plans, and current load.

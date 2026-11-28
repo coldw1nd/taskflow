@@ -1,0 +1,62 @@
+{
+  "generated_at": "2026-11-27T08:27:59.321Z",
+  "target": "http://localhost:3000/api/health",
+  "scenario": "GET /api/health with a SQLite SELECT 1 health check",
+  "note": "Local benchmark of the development or Docker host; application process CPU and memory are sampled from /metrics. Results depend on the machine and must not be presented as production capacity.",
+  "stages": [
+    {
+      "concurrency": 5,
+      "duration_seconds": 10,
+      "requests": 8360,
+      "failures": 0,
+      "error_rate_percent": 0,
+      "requests_per_second": 835.6,
+      "process_metrics": {
+        "resident_memory_mb": 136.11,
+        "heap_used_mb": 22.82,
+        "cpu_percent_of_one_core": 120.59
+      },
+      "response_ms": {
+        "p50": 5.3,
+        "p95": 9.96,
+        "max": 29.78
+      }
+    },
+    {
+      "concurrency": 10,
+      "duration_seconds": 10.01,
+      "requests": 10239,
+      "failures": 0,
+      "error_rate_percent": 0,
+      "requests_per_second": 1023.11,
+      "process_metrics": {
+        "resident_memory_mb": 139.45,
+        "heap_used_mb": 14.36,
+        "cpu_percent_of_one_core": 109.95
+      },
+      "response_ms": {
+        "p50": 9.23,
+        "p95": 13.67,
+        "max": 27.63
+      }
+    },
+    {
+      "concurrency": 20,
+      "duration_seconds": 10.02,
+      "requests": 10544,
+      "failures": 0,
+      "error_rate_percent": 0,
+      "requests_per_second": 1052.5,
+      "process_metrics": {
+        "resident_memory_mb": 141.08,
+        "heap_used_mb": 56.28,
+        "cpu_percent_of_one_core": 107.96
+      },
+      "response_ms": {
+        "p50": 18.15,
+        "p95": 23.78,
+        "max": 70.21
+      }
+    }
+  ]
+}

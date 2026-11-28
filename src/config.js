@@ -7,11 +7,13 @@ if (isProduction && (!jwtSecret || jwtSecret.length < 32)) {
 
 module.exports = {
   isProduction,
+  cookieSecure: process.env.COOKIE_SECURE === undefined ? isProduction : process.env.COOKIE_SECURE === 'true',
   jwtSecret: jwtSecret || 'taskflow-local-development-secret-not-for-production',
   accessTokenTtl: process.env.ACCESS_TOKEN_TTL || '15m',
   refreshTokenTtl: process.env.REFRESH_TOKEN_TTL || '7d',
   port: Number(process.env.PORT || 3000),
   corsOrigin: process.env.CORS_ORIGIN || '',
   taskCacheTtlMs: Number(process.env.TASK_CACHE_TTL_MS || 15000),
-  securityContactEmail: process.env.SECURITY_CONTACT_EMAIL || ''
+  securityContactEmail: process.env.SECURITY_CONTACT_EMAIL || '',
+  analyticsHashSecret: process.env.ANALYTICS_HASH_SECRET || jwtSecret || 'taskflow-local-analytics-secret'
 };

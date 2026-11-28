@@ -26,7 +26,7 @@ router.get('/csrf', (req, res) => {
     : crypto.randomBytes(32).toString('hex');
   res.cookie('taskflow_csrf', csrfToken, {
     httpOnly: false,
-    secure: require('../config').isProduction,
+    secure: require('../config').cookieSecure,
     sameSite: 'strict',
     path: '/'
   });

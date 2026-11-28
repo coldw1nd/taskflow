@@ -16,6 +16,11 @@ const { notFoundError, errorHandler } = require('./utils/errors');
 const { createRateLimiter } = require('./middleware/rate-limit');
 const requestLogger = require('./middleware/request-logger');
 const requestId = require('./middleware/request-id');
+const requestMetrics = require('./middleware/metrics');
+const { renderMetrics } = require('./utils/metrics');
+const analyticsRoutes = require('./routes/analytics').router;
+const feedbackRoutes = require('./routes/feedback');
+const adminAnalyticsRoutes = require('./routes/admin-analytics');
 
 const app = express();
 
@@ -24,6 +29,7 @@ if (config.isProduction) {
   app.set('trust proxy', 1);
 }
 app.use(requestId);
+app.use(requestMetrics);
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
@@ -84,6 +90,12 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
+app.get('/metrics', (req, res) => {
+  res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(renderMetrics());
+});
+
 app.get('/api/health', (req, res, next) => {
   try {
     db.prepare('SELECT 1 AS result').get();
@@ -100,6 +112,9 @@ app.use('/api/tags', tagRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/security-reports', securityReportRoutes);
+app.use('/api/analytics', analyticsRoutes);
+app.use('/api/feedback', feedbackRoutes);
+app.use('/api/admin', adminAnalyticsRoutes);
 
 app.use('/api', (req, res, next) => next(notFoundError()));
 app.use(errorHandler);

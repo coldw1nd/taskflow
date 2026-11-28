@@ -621,3 +621,99 @@ paths:
           description: Статус обновлён
         '403':
           description: Недостаточно прав
+
+
+  /metrics:
+    get:
+      security: []
+      summary: Получить метрики приложения в формате Prometheus
+      responses:
+        '200':
+          description: Текстовые метрики HTTP и процесса Node.js
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /api/analytics/events:
+    post:
+      summary: Сохранить продуктовое событие при наличии согласия пользователя
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event, consent]
+              properties:
+                event:
+                  type: string
+                  enum: [app_opened, task_created, task_completed, tag_created, task_filter_used]
+                consent:
+                  type: boolean
+                  enum: [true]
+                filter:
+                  type: string
+                  enum: [all, active, completed]
+      responses:
+        '202':
+          description: Событие принято
+        '400':
+          description: Некорректное событие или отсутствует согласие
+        '401':
+          description: Не авторизован
+
+  /api/feedback:
+    post:
+      summary: Отправить продуктовую обратную связь
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [category, message]
+              properties:
+                category:
+                  type: string
+                  enum: [feature_request, improvement, complaint, support]
+                rating:
+                  type: integer
+                  nullable: true
+                  minimum: 1
+                  maximum: 5
+                message:
+                  type: string
+                  minLength: 10
+                  maxLength: 2000
+      responses:
+        '201':
+          description: Обращение сохранено
+        '400':
+          description: Ошибка валидации
+        '401':
+          description: Не авторизован
+        '429':
+          description: Превышен лимит обращений
+
+  /api/admin/analytics:
+    get:
+      summary: Получить DAU, WAU, MAU, события и воронку за 30 дней
+      description: Доступно ролям manager и admin.
+      responses:
+        '200':
+          description: Агрегированные показатели пользовательской активности
+        '403':
+          description: Недостаточно прав
+
+  /api/admin/feedback:
+    get:
+      summary: Получить список продуктовых обращений
+      description: Доступно ролям manager и admin.
+      responses:
+        '200':
+          description: До 100 последних обращений
+        '403':
+          description: Недостаточно прав

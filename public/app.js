@@ -9,6 +9,8 @@ let activeUserId = null;
 let tagCacheUserId = null;
 let tagCacheData = null;
 let tagCacheExpiresAt = 0;
+let analyticsConsent = false;
+const analyticsConsentKey = 'taskflow-analytics-consent';
 
 function $(id) {
   return document.getElementById(id);
@@ -154,6 +156,61 @@ function showAppView() {
   $('app-view').classList.remove('hidden');
 }
 
+function setAnalyticsConsent(granted) {
+  if (!activeUserId) {
+    $('analytics-consent-status').textContent = 'Войдите в приложение, чтобы настроить сбор событий.';
+    return;
+  }
+  analyticsConsent = granted;
+  try {
+    localStorage.setItem(`${analyticsConsentKey}:${activeUserId}`, granted ? 'granted' : 'denied');
+  } catch (error) {
+    analyticsConsent = false;
+  }
+  $('analytics-consent-banner').classList.add('hidden');
+  $('analytics-consent-status').textContent = analyticsConsent
+    ? 'Сбор разрешён. Можно отозвать согласие в настройках конфиденциальности.'
+    : 'Сбор пользовательских событий отключён.';
+  if (analyticsConsent) {
+    trackEvent('app_opened');
+  }
+}
+
+function showAnalyticsSettings() {
+  if (!activeUserId) {
+    $('analytics-consent-status').textContent = 'Войдите в приложение, чтобы настроить сбор событий.';
+    $('analytics-consent-banner').classList.remove('hidden');
+    return;
+  }
+  $('analytics-consent-banner').classList.toggle('hidden');
+}
+
+function initializeAnalyticsConsent(userId) {
+  const storedConsent = (() => {
+    try {
+      return localStorage.getItem(`${analyticsConsentKey}:${userId}`);
+    } catch (error) {
+      return null;
+    }
+  })();
+  analyticsConsent = storedConsent === 'granted';
+  $('analytics-consent-status').textContent = analyticsConsent
+    ? 'Сбор разрешён. Можно отозвать согласие в настройках конфиденциальности.'
+    : (storedConsent === 'denied' ? 'Сбор пользовательских событий отключён.' : 'Разрешение на сбор событий не предоставлено.');
+  $('analytics-consent-banner').classList.toggle('hidden', storedConsent !== null);
+}
+
+function trackEvent(event, filter) {
+  if (!analyticsConsent || !activeUserId) {
+    return;
+  }
+  const payload = { event, consent: true };
+  if (filter) {
+    payload.filter = filter;
+  }
+  api('/analytics/events', { method: 'POST', body: payload }).catch(() => {});
+}
+
 function roleLabel(role) {
   return ({ user: 'Пользователь', manager: 'Менеджер', admin: 'Администратор' })[role] || 'Пользователь';
 }
@@ -165,15 +222,20 @@ async function enterApp(user) {
     tagCacheExpiresAt = 0;
   }
   activeUserId = user.id;
+  initializeAnalyticsConsent(user.id);
   $('user-email').textContent = user.email;
   $('user-role').textContent = roleLabel(user.role);
+  window.currentUserRole = user.role;
   showAppView();
   const canSeeSummary = ['manager', 'admin'].includes(user.role);
   $('admin-summary-card').classList.toggle('hidden', !canSeeSummary);
   $('security-report-admin-card').classList.toggle('hidden', user.role !== 'admin');
+  $('product-analytics-card').classList.toggle('hidden', !canSeeSummary);
+  $('product-feedback-admin-card').classList.toggle('hidden', !canSeeSummary);
+  trackEvent('app_opened');
   await loadAll();
   if (canSeeSummary) {
-    await loadAdminSummary();
+    await Promise.all([loadAdminSummary(), loadProductAnalytics(), loadProductFeedback()]);
   }
   if (user.role === 'admin') {
     await loadSecurityReports();
@@ -239,6 +301,9 @@ function renderTask(task) {
         method: 'PATCH',
         body: { status: checkbox.checked ? 'completed' : 'active' }
       });
+      if (checkbox.checked) {
+        trackEvent('task_completed');
+      }
       await loadTasks();
     } catch (error) {
       showError($('global-message'), explainError(error));
@@ -524,6 +589,7 @@ async function handleCreateTask(event) {
   }
   try {
     await api('/tasks', { method: 'POST', body: { title, deadline, tagIds } });
+    trackEvent('task_created');
     $('task-form').reset();
     await loadTasks();
   } catch (error) {
@@ -541,10 +607,89 @@ async function handleCreateTag(event) {
   }
   try {
     await api('/tags', { method: 'POST', body: { name } });
+    trackEvent('tag_created');
     $('tag-form').reset();
     await loadTags(true);
   } catch (error) {
     showError($('global-message'), explainError(error));
+  }
+}
+
+async function loadProductAnalytics() {
+  try {
+    const data = await api('/admin/analytics');
+    $('analytics-dau').textContent = data.dau;
+    $('analytics-wau').textContent = data.wau;
+    $('analytics-mau').textContent = data.mau;
+    const events = $('analytics-events');
+    events.replaceChildren();
+    data.events.forEach((entry) => {
+      const item = document.createElement('li');
+      item.textContent = `${entry.event_name}: ${entry.total}`;
+      events.appendChild(item);
+    });
+    const funnel = $('analytics-funnel');
+    funnel.replaceChildren();
+    ['app_opened', 'task_created', 'task_completed'].forEach((name) => {
+      const entry = data.funnel.find((item) => item.event_name === name);
+      const item = document.createElement('li');
+      item.textContent = `${name}: ${entry ? entry.users : 0} пользователей`;
+      funnel.appendChild(item);
+    });
+  } catch (error) {
+    showError($('global-message'), explainError(error));
+  }
+}
+
+async function loadProductFeedback() {
+  try {
+    const feedback = await api('/admin/feedback');
+    const list = $('product-feedback-list');
+    list.replaceChildren();
+    if (!feedback.length) {
+      const empty = document.createElement('li');
+      empty.textContent = 'Пока нет сообщений.';
+      list.appendChild(empty);
+      return;
+    }
+    feedback.forEach((entry) => {
+      const item = document.createElement('li');
+      item.className = 'report-item';
+      const meta = document.createElement('small');
+      meta.textContent = `${entry.category} · оценка: ${entry.rating ?? 'не указана'} · ${entry.status} · ${formatDate(entry.created_at)}`;
+      const message = document.createElement('p');
+      message.textContent = entry.message;
+      item.append(meta, message);
+      list.appendChild(item);
+    });
+  } catch (error) {
+    showError($('global-message'), explainError(error));
+  }
+}
+
+async function handleProductFeedback(event) {
+  event.preventDefault();
+  const status = $('product-feedback-status');
+  clearError(status);
+  try {
+    const ratingValue = $('feedback-rating').value;
+    await api('/feedback', {
+      method: 'POST',
+      body: {
+        category: $('feedback-category').value,
+        rating: ratingValue ? Number(ratingValue) : null,
+        message: $('feedback-message').value.trim()
+      }
+    });
+    $('product-feedback-form').reset();
+    status.classList.remove('error', 'hidden');
+    status.classList.add('success-message');
+    status.textContent = 'Отзыв сохранён. Спасибо за обратную связь.';
+    if (['manager', 'admin'].includes(window.currentUserRole)) {
+      await loadProductFeedback();
+    }
+  } catch (error) {
+    showError(status, explainError(error));
   }
 }
 
@@ -604,6 +749,8 @@ async function handleLogout() {
   }
   csrfToken = '';
   activeUserId = null;
+  analyticsConsent = false;
+  $('analytics-consent-banner').classList.add('hidden');
   tagCacheUserId = null;
   tagCacheData = null;
   tagCacheExpiresAt = 0;
@@ -634,8 +781,13 @@ function bindEvents() {
   $('tag-form').addEventListener('submit', handleCreateTag);
   $('password-change-form').addEventListener('submit', handlePasswordChange);
   $('security-report-form').addEventListener('submit', handleSecurityReport);
+  $('product-feedback-form').addEventListener('submit', handleProductFeedback);
+  $('analytics-accept').addEventListener('click', () => setAnalyticsConsent(true));
+  $('analytics-decline').addEventListener('click', () => setAnalyticsConsent(false));
+  $('analytics-settings-btn').addEventListener('click', showAnalyticsSettings);
   $('status-filter').addEventListener('change', (event) => {
     currentStatusFilter = event.target.value;
+    trackEvent('task_filter_used', currentStatusFilter || 'all');
     loadTasks();
   });
   $('refresh-tasks').addEventListener('click', loadTasks);

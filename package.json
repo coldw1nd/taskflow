@@ -19,7 +19,10 @@
     "security:audit": "npm audit --omit=dev",
     "verify": "npm run lint && npm test && npm run db:check && npm run perf",
     "setup": "node scripts/setup-env.mjs",
-    "security:audit:full": "npm audit"
+    "security:audit:full": "npm audit",
+    "load-test": "node scripts/load-test.mjs",
+    "deploy": "node scripts/deploy.mjs",
+    "rollback": "node scripts/rollback-deploy.mjs"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

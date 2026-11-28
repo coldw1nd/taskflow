@@ -48,6 +48,13 @@ describe('health, authentication and integration', () => {
     expect(response.headers['x-request-id']).toBe(response.body.requestId);
   });
 
+
+  test('Prometheus metrics endpoint exposes application request counters', async () => {
+    const response = await request(app).get('/metrics').expect(200);
+    expect(response.headers['content-type']).toContain('text/plain');
+    expect(response.text).toContain('taskflow_process_resident_memory_bytes');
+  });
+
   test('API responses disable browser caching', async () => {
     const response = await request(app).get('/api/health').expect(200);
     expect(response.headers['cache-control']).toContain('private');
@@ -338,5 +345,42 @@ describe('RBAC and security feedback', () => {
     const csrf = await reporter.get('/api/auth/csrf').expect(200);
     await reporter.post('/api/security-reports').set('X-CSRF-Token', csrf.body.csrfToken)
       .send({ description: 'short' }).expect(400);
+  });
+});
+
+describe('product analytics and feedback', () => {
+  test('analytics events require authentication and explicit consent', async () => {
+    await request(app).post('/api/analytics/events')
+      .send({ event: 'app_opened', consent: true }).expect(401);
+    await request(app).post('/api/analytics/events').set(authHeader(token1))
+      .send({ event: 'app_opened', consent: false }).expect(400);
+  });
+
+  test('accepted analytics event is stored without user email or task content', async () => {
+    await request(app).post('/api/analytics/events').set(authHeader(token1))
+      .send({ event: 'app_opened', consent: true }).expect(202);
+    const record = db.prepare(
+      'SELECT event_name, actor_hash, properties_json FROM product_events ORDER BY id DESC LIMIT 1'
+    ).get();
+    expect(record.event_name).toBe('app_opened');
+    expect(record.actor_hash).toHaveLength(64);
+    expect(JSON.stringify(record)).not.toContain(user1.email);
+  });
+
+  test('user can submit categorized product feedback', async () => {
+    const response = await request(app).post('/api/feedback').set(authHeader(token1))
+      .send({ category: 'improvement', rating: 4, message: 'Добавить быстрый поиск по задачам.' })
+      .expect(201);
+    const stored = db.prepare('SELECT category, rating, status FROM product_feedback WHERE id = ?')
+      .get(response.body.id);
+    expect(stored).toEqual({ category: 'improvement', rating: 4, status: 'new' });
+  });
+
+  test('manager and admin can read aggregated analytics and feedback', async () => {
+    const response = await request(app).get('/api/admin/analytics').set(authHeader(token2)).expect(200);
+    expect(response.body).toHaveProperty('dau');
+    expect(response.body).toHaveProperty('funnel');
+    const feedback = await request(app).get('/api/admin/feedback').set(authHeader(token2)).expect(200);
+    expect(feedback.body.some((entry) => entry.category === 'improvement')).toBe(true);
   });
 });

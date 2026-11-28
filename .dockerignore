@@ -1,0 +1,12 @@
+node_modules
+.git
+.env
+.env.*
+!.env.docker.example
+*.sqlite
+*.sqlite-*
+*.db
+backups
+coverage
+logs
+.DS_Store

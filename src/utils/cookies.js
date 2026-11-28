@@ -33,7 +33,7 @@ function parseCookies(header = '') {
 function cookieOptions({ httpOnly = true, maxAge, path = '/' } = {}) {
   return {
     httpOnly,
-    secure: config.isProduction,
+    secure: config.cookieSecure,
     sameSite: 'strict',
     path,
     ...(maxAge ? { maxAge } : {})

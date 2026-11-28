@@ -1,0 +1,12 @@
+route:
+  receiver: local-log-channel
+  group_by: [alertname, severity]
+  group_wait: 5s
+  group_interval: 30s
+  repeat_interval: 4h
+
+receivers:
+  - name: local-log-channel
+    webhook_configs:
+      - url: http://alert-receiver:8080/alerts
+        send_resolved: true
