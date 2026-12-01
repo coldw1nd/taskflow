@@ -1,11 +1,11 @@
 const { db } = require('../db');
 
-const taskColumns = `t.id, t.title, t.status, t.deadline, t.created_at,
+const taskColumns = `t.id, t.title, t.status, t.priority, t.deadline, t.created_at,
   t.completed_at, t.user_id`;
 
 function findById(taskId, userId) {
   const task = db.prepare(`
-    SELECT id, title, status, deadline, created_at, completed_at, user_id
+    SELECT id, title, status, priority, deadline, created_at, completed_at, user_id
     FROM tasks WHERE id = ? AND user_id = ?
   `).get(taskId, userId);
   if (!task) {
@@ -22,7 +22,7 @@ function findById(taskId, userId) {
   return { ...task, tags };
 }
 
-function listForUser({ userId, status, tagId, page, limit }) {
+function listForUser({ userId, status, tagId, search, sort, page, limit }) {
   const conditions = ['t.user_id = ?'];
   const params = [userId];
   if (status) {
@@ -35,16 +35,25 @@ function listForUser({ userId, status, tagId, page, limit }) {
     )`);
     params.push(tagId);
   }
+  if (search) {
+    conditions.push('instr(taskflow_casefold(t.title), taskflow_casefold(?)) > 0');
+    params.push(search);
+  }
 
   const whereSql = conditions.join(' AND ');
   const total = db.prepare(
     `SELECT COUNT(*) AS total FROM tasks AS t WHERE ${whereSql}`
   ).get(...params).total;
 
+  const orderBy = ({
+    newest: 't.created_at DESC, t.id DESC',
+    deadline: 'CASE WHEN t.deadline IS NULL THEN 1 ELSE 0 END ASC, t.deadline ASC, t.created_at DESC, t.id DESC',
+    priority: `CASE t.priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END ASC, t.created_at DESC, t.id DESC`
+  })[sort] || 't.created_at DESC, t.id DESC';
   const tasks = db.prepare(`
     SELECT ${taskColumns} FROM tasks AS t
     WHERE ${whereSql}
-    ORDER BY t.created_at DESC, t.id DESC
+    ORDER BY ${orderBy}
     LIMIT ? OFFSET ?
   `).all(...params, limit, (page - 1) * limit);
 

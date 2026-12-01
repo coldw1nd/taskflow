@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TaskFlow — главная страница с задачами</title>
+  <style>
+    :root{--ink:#171717;--text:#30332e;--muted:#858d82;--paper:#f5f5f1;--white:#fff;--lime:#c9ef71;--lime-dark:#8dbb36;--soft:#edf3e2;--field:#f3f4ef;--soft-card:#fafbf8}
+    *{box-sizing:border-box;border:0!important;outline:0!important;box-shadow:none!important;border-radius:0!important}
+    html,body{margin:0;min-width:1600px;min-height:1280px;background:#e5e5e1;color:var(--text);font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45}
+    .artboard{width:1600px;min-height:1280px;margin:0 auto;background:var(--paper);display:grid;grid-template-columns:252px minmax(0,1fr)}
+    .sidebar{min-height:1280px;background:var(--ink);color:#fff;padding:29px 19px 22px;display:flex;flex-direction:column}
+    .brand-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 3px 34px}
+    .brand{display:flex;align-items:center;gap:11px;font-size:23px;font-weight:700;letter-spacing:-.06em;color:#fff}
+    .brand-mark{width:32px;height:32px;flex:0 0 32px;background:var(--lime);display:flex;align-items:end;justify-content:center;gap:3px;padding:7px}
+    .brand-mark i{display:block;width:4px;background:var(--ink)}.brand-mark i:nth-child(1){height:9px}.brand-mark i:nth-child(2){height:15px}.brand-mark i:nth-child(3){height:12px}
+    .sidebar-toggle{width:30px;height:30px;flex:0 0 30px;display:flex;align-items:center;justify-content:center;background:#292929;color:#f5f5f1;font-size:22px;line-height:1}
+    .sidebar-rule{height:1px;background:#353535;margin:0 3px 28px}
+    .side-label{margin:0 0 12px 7px;color:#8e928b;font-size:9px;font-weight:700;letter-spacing:.13em}
+    .nav{height:48px;display:flex;align-items:center;gap:13px;padding:0 12px;background:#292929;color:#fff;position:relative;font-size:12px;font-weight:700}
+    .nav:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--lime)}
+    .nav-mark{width:17px;height:17px;background:var(--lime);position:relative;display:block}
+    .nav-mark:after{content:"✓";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--ink);font-size:12px;font-weight:900;line-height:1}
+    .side-note{margin-top:auto;margin-bottom:25px;padding:17px 15px;background:#242424;color:#c8cbc5}
+    .side-note strong{display:block;margin-bottom:6px;color:#fff;font-size:12px}.side-note p{margin:0;color:#9da199;font-size:10px;line-height:1.55}
+    .account{display:flex;align-items:center;gap:10px;padding:15px 8px 0;background:linear-gradient(#353535,#353535) top/100% 1px no-repeat}
+    .avatar{width:34px;height:34px;flex:0 0 34px;display:flex;align-items:center;justify-content:center;background:#353535;color:var(--lime);font-weight:700}
+    .account-copy{min-width:0;flex:1}.account-copy strong{display:block;max-width:145px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff;font-size:10px}.account-copy span{display:block;color:#9da199;font-size:9px}
+    .logout{width:30px;height:30px;flex:0 0 30px;display:flex;align-items:center;justify-content:center;background:#252525;color:#d4d7d1;font-size:16px}
+    .main{min-width:0}
+    .topbar{height:66px;padding:0 48px;background:#fff;display:flex;align-items:center;justify-content:space-between}
+    .crumb{color:#858a82;font-size:11px}.crumb strong{color:var(--ink)}
+    .top-actions{display:flex;align-items:center;gap:16px;color:#858a82;font-size:10px;white-space:nowrap}
+    .top-avatar{width:31px;min-width:31px;height:31px;flex:0 0 31px;display:flex;align-items:center;justify-content:center;background:#e8eddb;color:#536d2a;font-size:11px;font-weight:800;text-align:center}
+    .content{padding:25px 42px 22px}
+    .welcome{display:flex;align-items:center;justify-content:space-between;min-height:142px;margin-bottom:19px;position:relative;overflow:hidden}
+    .welcome-copy-wrap{position:relative;z-index:1;max-width:700px}
+    .eyebrow{margin:0;color:#737b6d;font-size:10px;font-weight:700;letter-spacing:.15em}
+    h1{margin:13px 0 11px;color:var(--ink);font-size:40px;line-height:1.04;letter-spacing:-.06em}
+    h1 em{color:#7a9944;font-style:normal}
+    .welcome-copy{max-width:570px;margin:0;color:#858d82;font-size:12px}
+    .welcome-user{display:flex;align-items:center;gap:7px;margin-top:16px;color:#9ba1a9;font-size:10px}
+    .welcome-user strong{color:#59616c}.role-badge{padding:3px 8px;background:#eef4e2;color:#69813d;font-size:9px;font-weight:700}
+    .welcome-art{position:relative;flex:0 0 210px;height:138px;margin-right:35px;transform:scale(.88);transform-origin:center right}
+    .art-ring{position:absolute;width:156px;height:156px;top:7px;left:29px;background:rgba(224,232,210,.35)}
+    .art-card{position:absolute;top:32px;left:75px;width:105px;height:120px;padding:14px 12px;background:#fff;transform:rotate(8deg)}
+    .art-card-label{display:block;color:#9ba38d;font-size:7px;font-weight:800;letter-spacing:.14em}.art-lines{display:block;width:60px;height:4px;margin-top:13px;background:#e9ebdf}.art-lines.short{width:39px;margin-top:7px}
+    .art-card-check{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;justify-content:center;width:22px;height:22px;background:var(--lime);color:#374c1d;font-weight:800}
+    .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:19px}
+    .stat{min-height:86px;padding:12px 15px 11px;background:#fff;display:flex;flex-direction:column}
+    .stat.primary{background:#f8fbf1}
+    .stat-top{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#858d98;font-size:10px;font-weight:650}
+    .stat-symbol{width:27px;height:27px;display:flex;align-items:center;justify-content:center;background:#eef1e6;color:#879b61;font-size:13px;font-weight:700}
+    .stat-symbol.violet{background:#f0edff;color:#8b7bdb}.stat-symbol.coral{background:#fff0ec;color:#de7966}.stat-number{display:block;margin-top:8px;color:var(--ink);font-size:24px;line-height:1;font-weight:700}
+    .stat-caption{display:block;margin-top:5px;color:#a1a7ae;font-size:9px}
+    .dashboard{display:grid;grid-template-columns:minmax(0,1fr) 294px;gap:19px;align-items:start}
+    .main-column{display:flex;flex-direction:column;gap:18px;min-width:0}
+    .panel{background:#fff;padding:18px 19px 17px}
+    .overline{margin:0;color:#8b9386;font-size:9px;font-weight:800;letter-spacing:.14em}
+    .panel-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin:9px 0 12px}
+    h2{margin:0;color:var(--ink);font-size:20px;letter-spacing:-.045em}.panel-desc{margin:6px 0 0;color:#8d959e;font-size:11px}
+    .new-input{height:39px;padding:0 14px;background:var(--field);color:#81877e;font-size:12px;display:flex;align-items:center;margin-bottom:12px}
+    .fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .field{min-height:54px;padding:8px 11px;background:#f7f8f4;color:#72796e;font-size:10px;display:flex;flex-direction:column;justify-content:center;gap:5px}
+    .field strong{color:#535950;font-size:10px}
+    .tag-row{display:flex;align-items:center;gap:8px;margin:9px 0 10px;color:#70766d;font-size:10px}
+    .tag{padding:6px 10px;background:#edf3e2;color:#637c3b;font-size:10px;font-weight:600}
+    .action-row{display:flex;align-items:center;justify-content:space-between}.hint{color:#9a9f97;font-size:9px}
+    .button{height:36px;min-width:158px;padding:0 16px;background:var(--ink);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:14px}
+    .button span{color:var(--lime);font-size:16px}
+    .tasks-panel{padding:18px 19px 14px}
+    .tasks-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+    .tasks-head h2{display:flex;align-items:center;gap:9px;margin-top:8px}.count{min-width:23px;height:23px;padding:0 6px;display:flex;align-items:center;justify-content:center;background:#f1f3eb;color:#718849;font-size:10px}
+    .refresh{width:32px;height:32px;display:flex;align-items:center;justify-content:center;background:#f3f4ef;color:#858d82;font-size:14px}
+    .search{height:34px;position:relative;display:flex;align-items:center;margin-bottom:8px}
+    .search-glass{position:absolute;left:12px;top:50%;width:16px;height:16px;transform:translateY(-50%);color:#858b82;display:flex;align-items:center;justify-content:center}.search-glass svg{display:block;width:16px;height:16px}
+    .search-input{height:34px;width:100%;padding:0 14px 0 39px;background:var(--field);color:#899087;display:flex;align-items:center;font-size:10px}
+    .filters{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:9px}
+    .filter{min-height:30px;padding:7px 9px;background:#f7f8f4;color:#737970;font-size:9px;display:flex;align-items:center}
+    .task{display:flex;align-items:center;gap:12px;min-height:55px;padding:9px 11px;background:#fafbf8;margin-top:8px}
+    .check{width:18px;height:18px;flex:0 0 18px;background:#eef1e8;display:block;position:relative}
+    .check.done{background:var(--lime)}.check.done:after{content:"✓";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--ink);font-size:12px;font-weight:700;line-height:1}
+    .task-body{min-width:0;flex:1}.task-title{display:block;color:#2d302b;font-size:11px;font-weight:700}.task-meta{display:flex;flex-wrap:wrap;gap:12px;margin-top:5px;color:#969c93;font-size:9px}.priority{color:#8e7444}.done-text{color:#a0a59d;text-decoration:line-through}
+    .task-actions{display:flex;gap:9px;color:#838980;font-size:9px;white-space:nowrap}
+    .tasks-footnote{margin-top:10px;padding-top:9px;color:#a0a7ad;font-size:9px}
+    .rail{display:flex;flex-direction:column;gap:11px}
+    .rail-panel{padding:14px 15px 13px;background:#fff}
+    .rail-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.rail-head>div{flex:1;min-width:0}.rail-head h3{margin:7px 0 0;color:var(--ink);font-size:17px;letter-spacing:-.02em;white-space:nowrap}
+    .rail-icon{width:31px;height:31px;display:flex;align-items:center;justify-content:center;background:#eef1e6;color:#879a60;font-size:14px}
+    .rail-desc{margin:6px 0 9px;color:#979ea6;font-size:10px;line-height:1.6}
+    .tag-create{display:flex;gap:7px;margin-bottom:8px}.tag-entry{height:28px;flex:1;padding:0 10px;background:var(--field);color:#92988f;display:flex;align-items:center;font-size:10px}.tag-add{width:28px;height:28px;display:flex;align-items:center;justify-content:center;background:var(--ink);color:var(--lime);font-size:19px}
+    .rail-tags{display:flex;flex-wrap:wrap;gap:7px}.rail-tag{padding:5px 8px;background:#edf3e2;color:#66774b;font-size:10px}
+    .account-field{margin:6px 0}.account-field label{display:block;margin-bottom:5px;color:#555c52;font-size:9px;font-weight:700}.account-input{height:27px;padding:0 9px;background:var(--field);color:#90968d;display:flex;align-items:center;font-size:9px}
+    .small-button{min-height:29px;margin-top:5px;padding:0 11px;background:#edf3e2;color:#647d3d;font-size:10px;font-weight:700;display:inline-flex;align-items:center}
+    .feedback-field{margin:6px 0}.feedback-field label{display:block;margin-bottom:4px;color:#555c52;font-size:9px;font-weight:700}.feedback-input{min-height:26px;padding:7px 9px;background:var(--field);color:#92988f;font-size:9px}.feedback-button{height:30px;margin-top:9px;display:flex;align-items:center;justify-content:center;background:var(--ink);color:#fff;font-size:10px;font-weight:700}
+    .footer{margin-top:15px;padding-top:10px;color:#9a9f97;font-size:9px;display:flex;justify-content:space-between}
+    @page{size:1600px 1280px;margin:0}
+    @media print{html,body{width:1600px;height:1280px;background:var(--paper)}.artboard{margin:0}}
+  </style>
+</head>
+<body>
+  <main class="artboard">
+    <aside class="sidebar">
+      <div class="brand-row"><div class="brand"><span class="brand-mark"><i></i><i></i><i></i></span><span>taskflow</span></div><span class="sidebar-toggle">‹</span></div>
+      <div class="sidebar-rule"></div>
+      <p class="side-label">РАБОЧЕЕ ПРОСТРАНСТВО</p>
+      <div class="nav"><span class="nav-mark"></span><span>Мои задачи</span></div>
+      <div class="side-note"><strong>Один шаг за раз</strong><p>Большие цели складываются из небольших завершённых дел.</p></div>
+      <div class="account"><div class="avatar">А</div><div class="account-copy"><strong>alex@example.com</strong><span>Аккаунт TaskFlow</span></div><div class="logout">↗</div></div>
+    </aside>
+    <section class="main">
+      <header class="topbar"><div class="crumb">Пространство&nbsp; / &nbsp;<strong>Мои задачи</strong></div><div class="top-actions"><span>Вторник, 1 декабря</span><span class="top-avatar">А</span></div></header>
+      <div class="content">
+        <section class="welcome">
+          <div class="welcome-copy-wrap"><p class="eyebrow">ВАШ ДЕНЬ · ВАШ РИТМ</p><h1>Дела под <em>контролем.</em></h1><p class="welcome-copy">Хороший план не должен усложнять жизнь. Начните с того, что действительно важно.</p><div class="welcome-user">Вы вошли как <strong>alex@example.com</strong><span class="role-badge">Пользователь</span></div></div>
+          <div class="welcome-art"><div class="art-ring"></div><div class="art-card"><span class="art-card-label">ФОКУС</span><span class="art-lines"></span><span class="art-lines short"></span><span class="art-card-check">✓</span></div></div>
+        </section>
+        <section class="stats">
+          <article class="stat primary"><div class="stat-top"><span>В текущем списке</span><span class="stat-symbol">☷</span></div><strong class="stat-number">12</strong><span class="stat-caption">Задач найдено</span></article>
+          <article class="stat"><div class="stat-top"><span>В работе</span><span class="stat-symbol">◷</span></div><strong class="stat-number">8</strong><span class="stat-caption">Можно сделать сегодня</span></article>
+          <article class="stat"><div class="stat-top"><span>Завершено</span><span class="stat-symbol violet">✓</span></div><strong class="stat-number">4</strong><span class="stat-caption">Уже позади</span></article>
+          <article class="stat"><div class="stat-top"><span>Просрочено</span><span class="stat-symbol coral">!</span></div><strong class="stat-number">1</strong><span class="stat-caption">Требуют внимания</span></article>
+        </section>
+        <section class="dashboard">
+          <div class="main-column">
+            <section class="panel">
+              <p class="overline">БЫСТРОЕ ДОБАВЛЕНИЕ</p><div class="panel-heading"><div><h2>Что нужно сделать?</h2><p class="panel-desc">Зафиксируйте задачу, пока она не отвлекла вас от важного.</p></div></div>
+              <div class="new-input">＋ &nbsp; Например, подготовить презентацию…</div>
+              <div class="fields"><div class="field"><strong>Срок выполнения</strong>01.12.2026, 18:00</div><div class="field"><strong>Приоритет</strong>Обычный</div></div>
+              <div class="tag-row"><span>Привязать теги:</span><span class="tag">Учёба</span><span class="tag">Проект</span></div>
+              <div class="action-row"><span class="hint">Enter — добавить задачу</span><div class="button">Добавить задачу <span>→</span></div></div>
+            </section>
+            <section class="panel tasks-panel">
+              <div class="tasks-head"><div><p class="overline">ВАШ СПИСОК</p><h2>Задачи <span class="count">12</span></h2></div><span class="refresh">↻</span></div>
+              <div class="search"><span class="search-glass"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></span><div class="search-input">Найти задачу…</div></div>
+              <div class="filters"><div class="filter">Статус: Все</div><div class="filter">Тег: Все теги</div><div class="filter">Сортировка: Сначала новые</div></div>
+              <div class="task"><span class="check"></span><div class="task-body"><span class="task-title">Подготовить структуру отчёта</span><div class="task-meta"><span>Добавлена сегодня</span><span class="priority">Высокий приоритет</span><span>Учёба</span></div></div><div class="task-actions"><span>Изменить</span><span>Удалить</span></div></div>
+              <div class="task"><span class="check"></span><div class="task-body"><span class="task-title">Проверить сборку Docker</span><div class="task-meta"><span>Добавлена вчера</span><span>Обычный приоритет</span><span>Проект</span></div></div><div class="task-actions"><span>Изменить</span><span>Удалить</span></div></div>
+              <div class="task"><span class="check done"></span><div class="task-body"><span class="task-title done-text">Составить список требований</span><div class="task-meta"><span>Выполнена сегодня</span><span>Низкий приоритет</span></div></div><div class="task-actions"><span>Изменить</span><span>Удалить</span></div></div>
+              <div class="tasks-footnote">✓ &nbsp; Ваш список синхронизирован с защищённым сервером</div>
+            </section>
+          </div>
+          <aside class="rail">
+            <section class="rail-panel"><div class="rail-head"><div><p class="overline">ОРГАНИЗАЦИЯ</p><h3>Ваши теги</h3></div><span class="rail-icon">◇</span></div><p class="rail-desc">Добавляйте метки, чтобы быстрее находить связанные дела.</p><div class="tag-create"><div class="tag-entry">Новый тег…</div><div class="tag-add">＋</div></div><div class="rail-tags"><span class="rail-tag">Учёба</span><span class="rail-tag">Проект</span><span class="rail-tag">Личное</span><span class="rail-tag">Работа</span></div></section>
+            <section class="rail-panel"><div class="rail-head"><div><p class="overline">АККАУНТ</p><h3>Безопасность</h3></div><span class="rail-icon">✓</span></div><p class="rail-desc">Управляйте доступом к своему пространству.</p><div class="account-field"><label>Текущий пароль</label><div class="account-input">Текущий пароль</div></div><div class="account-field"><label>Новый пароль</label><div class="account-input">Не менее 10 символов</div></div><div class="small-button">Изменить пароль&nbsp; →</div></section>
+            <section class="rail-panel"><div class="rail-head"><div><p class="overline">ВАШЕ МНЕНИЕ</p><h3>Обратная связь</h3></div><span class="rail-icon">✉</span></div><p class="rail-desc">Помогите сделать TaskFlow удобнее. Мы читаем каждое сообщение.</p><div class="feedback-field"><label>Категория</label><div class="feedback-input">Предложение по улучшению</div></div><div class="feedback-field"><label>Оценка</label><div class="feedback-input">Без оценки</div></div><div class="feedback-field"><label>Сообщение</label><div class="feedback-input">Что можно улучшить?</div></div><div class="feedback-button">Отправить отзыв&nbsp; →</div></section>
+          </aside>
+        </section>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

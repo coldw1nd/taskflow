@@ -28,7 +28,8 @@ describe('SQLite schema and integrity', () => {
       '003_query_indexes.sql',
       '004_access_sessions_security.sql',
       '005_observability_product_analytics.sql',
-      '006_feedback_status_index.sql'
+      '006_feedback_status_index.sql',
+      '007_task_priority.sql'
     ]);
     expect(testDb.prepare('SELECT COUNT(*) AS count FROM schema_migration_reverts').get().count).toBe(0);
   });
@@ -44,6 +45,8 @@ describe('SQLite schema and integrity', () => {
     expect(names).toContain('idx_security_reports_status_created');
     expect(names).toContain('idx_product_events_actor_created');
     expect(names).toContain('idx_product_feedback_status_created');
+    expect(names).toContain('idx_tasks_user_priority_created');
+    expect(names).toContain('idx_tasks_user_deadline');
   });
 
   test('RBAC role column accepts only known roles', () => {
@@ -55,6 +58,19 @@ describe('SQLite schema and integrity', () => {
     expect(() => testDb.prepare(`
       INSERT INTO tasks(title, status, created_at, user_id)
       VALUES ('', 'active', '2026-01-01T00:00:00.000Z', ?)
+    `).run(userId)).toThrow();
+  });
+
+  test('new tasks default to medium priority and reject unsupported values', () => {
+    const created = testDb.prepare(`
+      INSERT INTO tasks(title, status, created_at, user_id)
+      VALUES ('Приоритет по умолчанию', 'active', '2026-01-01T00:00:00.000Z', ?)
+    `).run(userId);
+    const row = testDb.prepare('SELECT priority FROM tasks WHERE id = ?').get(Number(created.lastInsertRowid));
+    expect(row.priority).toBe('medium');
+    expect(() => testDb.prepare(`
+      INSERT INTO tasks(title, status, priority, created_at, user_id)
+      VALUES ('Некорректный приоритет', 'active', 'urgent', '2026-01-01T00:00:00.000Z', ?)
     `).run(userId)).toThrow();
   });
 

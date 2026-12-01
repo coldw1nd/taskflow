@@ -185,7 +185,40 @@ describe('task access and CRUD', () => {
     taskId = response.body.id;
     expect(response.body.title).toBe('Купить молоко');
     expect(response.body.status).toBe('active');
+    expect(response.body.priority).toBe('medium');
     expect(response.body.user_id).toBe(user1Id);
+  });
+
+  test('supports task priorities and priority-based sorting', async () => {
+    const high = await request(app).post('/api/tasks').set(authHeader(token1))
+      .send({ title: 'Срочная задача', priority: 'high' }).expect(201);
+    expect(high.body.priority).toBe('high');
+
+    const low = await request(app).post('/api/tasks').set(authHeader(token1))
+      .send({ title: 'Несрочная задача', priority: 'low' }).expect(201);
+    expect(low.body.priority).toBe('low');
+
+    const sorted = await request(app).get('/api/tasks?sort=priority&limit=100')
+      .set(authHeader(token1)).expect(200);
+    expect(sorted.body.items[0].priority).toBe('high');
+
+    const updated = await request(app).patch(`/api/tasks/${low.body.id}`)
+      .set(authHeader(token1)).send({ priority: 'medium' }).expect(200);
+    expect(updated.body.priority).toBe('medium');
+  });
+
+  test('filters tasks by a case-insensitive title fragment including Cyrillic', async () => {
+    const response = await request(app).get('/api/tasks?search=МОЛОКО')
+      .set(authHeader(token1)).expect(200);
+    expect(response.body.items.some((item) => item.title === 'Купить молоко')).toBe(true);
+    expect(response.body.items.every((item) => item.title.toLocaleLowerCase('ru-RU').includes('молоко'))).toBe(true);
+  });
+
+  test('accepts tag and search categories for consented analytics events', async () => {
+    await request(app).post('/api/analytics/events').set(authHeader(token1))
+      .send({ event: 'task_filter_used', consent: true, filter: 'tag' }).expect(202);
+    await request(app).post('/api/analytics/events').set(authHeader(token1))
+      .send({ event: 'task_filter_used', consent: true, filter: 'search' }).expect(202);
   });
 
   test('rejects a task payload with more than 100 tag identifiers', async () => {
@@ -204,6 +237,15 @@ describe('task access and CRUD', () => {
 
   test('cannot create task with an empty title', async () => {
     await request(app).post('/api/tasks').set(authHeader(token1)).send({ title: '' }).expect(400);
+  });
+
+  test('cannot change an existing task deadline to a past date', async () => {
+    const created = await request(app).post('/api/tasks').set(authHeader(token1))
+      .send({ title: 'Задача со сроком', deadline: new Date(Date.now() + 86400000).toISOString() })
+      .expect(201);
+    await request(app).patch(`/api/tasks/${created.body.id}`).set(authHeader(token1))
+      .send({ deadline: new Date(Date.now() - 86400000).toISOString() })
+      .expect(400);
   });
 
   test('cannot create task with a past deadline', async () => {

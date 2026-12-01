@@ -90,6 +90,10 @@ components:
           type: string
           format: date-time
           nullable: true
+        priority:
+          type: string
+          enum: [low, medium, high]
+          default: medium
         tagIds:
           type: array
           items:
@@ -111,6 +115,9 @@ components:
           type: string
           format: date-time
           nullable: true
+        priority:
+          type: string
+          enum: [low, medium, high]
         tagIds:
           type: array
           items:
@@ -128,6 +135,9 @@ components:
           enum:
             - active
             - completed
+        priority:
+          type: string
+          enum: [low, medium, high]
         deadline:
           type: string
           format: date-time
@@ -282,6 +292,18 @@ paths:
           in: query
           schema:
             type: integer
+        - name: search
+          in: query
+          description: Поиск по названию задачи без учёта регистра
+          schema:
+            type: string
+            maxLength: 120
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [newest, deadline, priority]
+            default: newest
         - name: page
           in: query
           schema:

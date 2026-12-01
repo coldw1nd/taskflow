@@ -15,6 +15,7 @@ const deadlineSchema = z.string().nullable().optional().refine(
 const createTaskSchema = z.object({
   title: z.string().trim().min(1).max(200),
   deadline: deadlineSchema,
+  priority: z.enum(['low', 'medium', 'high']).optional(),
   tagIds: z.array(z.number().int().positive()).max(100).optional()
 });
 
@@ -22,6 +23,7 @@ const updateTaskSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
   status: z.enum(['active', 'completed']).optional(),
   deadline: deadlineSchema,
+  priority: z.enum(['low', 'medium', 'high']).optional(),
   tagIds: z.array(z.number().int().positive()).max(100).optional()
 }).refine((data) => Object.keys(data).length > 0, {
   message: 'Request body must contain at least one updatable field'
@@ -34,6 +36,8 @@ const replaceTagsSchema = z.object({
 const listQuerySchema = z.object({
   status: z.enum(['active', 'completed']).optional(),
   tag_id: z.coerce.number().int().positive().optional(),
+  search: z.string().trim().max(120).optional(),
+  sort: z.enum(['newest', 'deadline', 'priority']).default('newest'),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(10)
 });

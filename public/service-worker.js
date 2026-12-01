@@ -1,4 +1,4 @@
-const CACHE_NAME = 'taskflow-shell-v3';
+const CACHE_NAME = 'taskflow-shell-v10';
 const APP_SHELL = ['/', '/styles.css', '/app.js', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

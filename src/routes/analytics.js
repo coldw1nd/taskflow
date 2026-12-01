@@ -10,7 +10,7 @@ const router = express.Router();
 const eventSchema = z.object({
   event: z.enum(['app_opened', 'task_created', 'task_completed', 'tag_created', 'task_filter_used']),
   consent: z.literal(true),
-  filter: z.enum(['all', 'active', 'completed']).optional()
+  filter: z.enum(['all', 'active', 'completed', 'tag', 'search']).optional()
 }).strict();
 
 function actorHash(userId) {

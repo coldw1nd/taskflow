@@ -3,186 +3,274 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#1d4ed8" />
-  <title>TaskFlow</title>
+  <meta name="theme-color" content="#171717" />
+  <meta name="description" content="TaskFlow — личное пространство для задач, сроков и планов." />
+  <title>TaskFlow — пространство задач</title>
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/styles.css?v=10" />
 </head>
 <body>
+  <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" width="0" height="0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+    <symbol id="icon-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></symbol>
+    <symbol id="icon-list-check" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></symbol>
+    <symbol id="icon-tags" viewBox="0 0 24 24"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><circle cx="7.5" cy="7.5" r="1.2"/></symbol>
+    <symbol id="icon-message-circle" viewBox="0 0 24 24"><path d="M20.3 11.5a8.3 8.3 0 0 1-8.8 8.2 9.5 9.5 0 0 1-3.8-.8L3 20l1.2-4.1a8 8 0 0 1-1.1-4.1A8.3 8.3 0 0 1 12 3.5a8.3 8.3 0 0 1 8.3 8Z"/></symbol>
+    <symbol id="icon-log-out" viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></symbol>
+    <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9a7 7 0 0 1 11.8-2L20 12M4 12l2.7 5a7 7 0 0 0 11.8-2"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="icon-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></symbol>
+    <symbol id="icon-flag" viewBox="0 0 24 24"><path d="M5 21V4m0 1c5-4 9 4 14 0v10c-5 4-9-4-14 0"/></symbol>
+    <symbol id="icon-pencil" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4.3-.9L20 7.4 16.6 4 5 15.7 4 20Z"/></symbol>
+    <symbol id="icon-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 14h12l1-14M9 7V4h6v3"/></symbol>
+    <symbol id="icon-shield-check" viewBox="0 0 24 24"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m8.5 12 2.3 2.3 4.7-5"/></symbol>
+    <symbol id="icon-shield-alert" viewBox="0 0 24 24"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="M12 8v4m0 4h.01"/></symbol>
+    <symbol id="icon-message-square" viewBox="0 0 24 24"><path d="M20 15a3 3 0 0 1-3 3H8l-5 3V6a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3Z"/><path d="M8 9h8M8 13h6"/></symbol>
+    <symbol id="icon-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></symbol>
+    <symbol id="icon-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="icon-alert-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5m0 3h.01"/></symbol>
+    <symbol id="icon-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="icon-x" viewBox="0 0 24 24"><path d="m18 6-12 12M6 6l12 12"/></symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  </svg>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
+
   <main class="container">
-    <h1>TaskFlow</h1>
-    <p class="subtitle">Личный список задач с защищённым доступом</p>
-
-    <section class="card analytics-consent hidden" id="analytics-consent-banner" aria-labelledby="analytics-consent-title">
-      <h2 id="analytics-consent-title">Настройки аналитики</h2>
-      <p class="hint">С согласия пользователя приложение собирает только события использования: открытие приложения, создание и завершение задач, создание тегов и применение фильтра. Названия задач, email, пароли и токены не передаются. Согласие можно изменить в любой момент.</p>
-      <p id="analytics-consent-status" class="hint" role="status">Сбор пользовательских событий отключён.</p>
-      <div class="filter-actions">
-        <button type="button" id="analytics-accept">Разрешить сбор событий</button>
-        <button type="button" id="analytics-decline" class="secondary-button">Отказаться</button>
-      </div>
-    </section>
-
-    <section id="auth-view" class="card hidden">
-      <div class="tabs">
-        <button type="button" id="show-login">Вход</button>
-        <button type="button" id="show-register">Регистрация</button>
-      </div>
-      <form id="login-form" class="form">
-        <h2>Вход</h2>
-        <label>Email<input type="email" id="login-email" autocomplete="username" required /></label>
-        <label>Пароль<input type="password" id="login-password" autocomplete="current-password" required /></label>
-        <button type="submit">Войти</button>
-      </form>
-      <form id="register-form" class="form hidden">
-        <h2>Регистрация</h2>
-        <label>Email<input type="email" id="register-email" autocomplete="email" required /></label>
-        <label>Пароль<input type="password" id="register-password" autocomplete="new-password" required minlength="10" /></label>
-        <p class="hint">Минимум 10 символов. После регистрации будет создана роль «Пользователь».</p>
-        <button type="submit">Зарегистрироваться</button>
-      </form>
-      <p id="auth-message" class="error hidden" role="alert"></p>
-    </section>
-
-    <section class="card" id="public-security-report-card">
-      <h2>Сообщить о проблеме безопасности</h2>
-      <p class="hint">Форма доступна без входа. Не указывайте пароли, токены и другие секреты. Сообщение увидит администратор TaskFlow.</p>
-      <form id="security-report-form" class="form">
-        <label>Email для ответа (необязательно)<input type="email" id="reporter-email" maxlength="255" /></label>
-        <label>Описание проблемы<textarea id="report-description" rows="4" minlength="20" maxlength="5000" required></textarea></label>
-        <button type="submit">Отправить сообщение</button>
-      </form>
-      <p id="security-report-status" class="hidden" role="status"></p>
-    </section>
-
-    <section id="app-view" class="hidden">
-      <header class="app-header card">
-        <div>
-          <div>Вы вошли как: <strong id="user-email"></strong></div>
-          <span id="user-role" class="role-badge"></span>
+    <section id="auth-view" class="auth-shell hidden">
+      <div class="auth-story">
+        <a class="brand brand-light" href="/" aria-label="TaskFlow — главная">
+          <span class="brand-mark"><span></span><span></span><span></span></span>
+          <span>taskflow</span>
+        </a>
+        <div class="auth-story-copy">
+          <p class="eyebrow">ПРОСТРАНСТВО ДЛЯ ВАЖНОГО</p>
+          <h1>Меньше хаоса.<br /><em>Больше движения.</em></h1>
+          <p class="auth-description">Соберите дела в одном месте, расставьте приоритеты и двигайтесь к результату — спокойно и последовательно.</p>
         </div>
-        <button type="button" id="logout-btn" class="secondary-button">Выйти</button>
-      </header>
+      </div>
 
-      <p id="global-message" class="error hidden" role="alert"></p>
-
-      <section id="admin-summary-card" class="card hidden">
-        <h2>Сводка для менеджера и администратора</h2>
-        <div class="stats-grid">
-          <div><strong id="summary-users">0</strong><span>Пользователей</span></div>
-          <div><strong id="summary-tasks">0</strong><span>Всего задач</span></div>
-          <div><strong id="summary-active-tasks">0</strong><span>Активных задач</span></div>
-          <div><strong id="summary-security-reports">0</strong><span>Новых сообщений</span></div>
-        </div>
-      </section>
-
-      <section class="card">
-        <h2>Новая задача</h2>
-        <form id="task-form" class="form">
-          <label>Название задачи<input type="text" id="task-title" maxlength="200" required /></label>
-          <label>Дедлайн<input type="datetime-local" id="task-deadline" /></label>
-          <div><p>Теги:</p><div id="tag-checkboxes"></div></div>
-          <button type="submit">Добавить задачу</button>
-        </form>
-      </section>
-
-      <section class="card">
-        <div class="list-header">
-          <h2>Задачи</h2>
-          <div class="filter-actions">
-            <select id="status-filter" aria-label="Фильтр статуса">
-              <option value="">Все</option>
-              <option value="active">Активные</option>
-              <option value="completed">Выполненные</option>
-            </select>
-            <button type="button" id="refresh-tasks" class="secondary-button">Обновить</button>
+      <div class="auth-panel-wrap">
+        <div class="auth-panel">
+          <div class="auth-panel-head">
+            <span class="mobile-brand brand"><span class="brand-mark"><span></span><span></span><span></span></span><span>taskflow</span></span>
+            <span class="auth-kicker">ВАШ ЛИЧНЫЙ ОРГАНАЙЗЕР</span>
           </div>
+          <div class="auth-tabs" role="tablist" aria-label="Способ входа">
+            <button type="button" id="show-login" class="auth-tab active">Войти</button>
+            <button type="button" id="show-register" class="auth-tab">Создать аккаунт</button>
+          </div>
+          <form id="login-form" class="form auth-form">
+            <div class="form-heading">
+              <h2>С возвращением</h2>
+              <p>Продолжим с того места, где остановились.</p>
+            </div>
+            <label for="login-email">Электронная почта<input type="email" id="login-email" autocomplete="username" placeholder="name@example.com" required /></label>
+            <label for="login-password">Пароль<input type="password" id="login-password" autocomplete="current-password" placeholder="Введите пароль" required /></label>
+            <button type="submit" class="button-primary button-wide"><span>Войти в TaskFlow</span><span class="button-arrow">→</span></button>
+          </form>
+          <form id="register-form" class="form auth-form hidden">
+            <div class="form-heading">
+              <h2>Начните с чистого листа</h2>
+              <p>Создайте аккаунт, чтобы хранить личные задачи в одном месте.</p>
+            </div>
+            <label for="register-email">Электронная почта<input type="email" id="register-email" autocomplete="email" placeholder="name@example.com" required /></label>
+            <label for="register-password">Пароль<input type="password" id="register-password" autocomplete="new-password" placeholder="Не менее 10 символов" required minlength="10" /></label>
+            <p class="field-note">Минимум 10 символов. После регистрации будет создана роль «Пользователь».</p>
+            <button type="submit" class="button-primary button-wide"><span>Создать аккаунт</span><span class="button-arrow">→</span></button>
+          </form>
+          <p id="auth-message" class="message message-error hidden" role="alert"></p>
+          <div class="auth-security-note"><span class="secure-icon">✳</span><span>Ваши задачи доступны только вам. Пароли хранятся в виде защищённых хешей.</span></div>
         </div>
-        <p id="tasks-error" class="error hidden" role="alert"></p>
-        <p id="tasks-loading" class="hidden">Загрузка...</p>
-        <p id="tasks-empty" class="hidden">Задач пока нет. Создайте первую задачу выше.</p>
-        <ul id="task-list"></ul>
-      </section>
-
-      <section class="card">
-        <h2>Сменить пароль</h2>
-        <form id="password-change-form" class="form">
-          <label>Текущий пароль<input type="password" id="current-password" autocomplete="current-password" minlength="10" required /></label>
-          <label>Новый пароль<input type="password" id="new-password" autocomplete="new-password" minlength="10" required /></label>
-          <button type="submit">Сменить пароль</button>
-        </form>
-        <p id="password-change-status" class="hidden" role="status"></p>
-      </section>
-
-      <section class="card">
-        <h2>Обратная связь</h2>
-        <p class="hint">Выберите категорию обращения и опишите предложение или проблему. Не указывайте пароли и другие секреты.</p>
-        <form id="product-feedback-form" class="form">
-          <label>Категория
-            <select id="feedback-category" required>
-              <option value="feature_request">Новая возможность</option>
-              <option value="improvement">Предложение по улучшению</option>
-              <option value="complaint">Жалоба</option>
-              <option value="support">Вопрос в поддержку</option>
-            </select>
-          </label>
-          <label>Оценка сценария
-            <select id="feedback-rating">
-              <option value="">Без оценки</option>
-              <option value="1">1 — очень плохо</option>
-              <option value="2">2</option>
-              <option value="3">3</option>
-              <option value="4">4</option>
-              <option value="5">5 — отлично</option>
-            </select>
-          </label>
-          <label>Сообщение<textarea id="feedback-message" rows="4" minlength="10" maxlength="2000" required></textarea></label>
-          <button type="submit">Отправить отзыв</button>
-        </form>
-        <p id="product-feedback-status" class="hidden" role="status"></p>
-      </section>
-
-      <section class="card">
-        <h2>Теги</h2>
-        <form id="tag-form" class="form">
-          <label>Название тега<input type="text" id="tag-name" maxlength="50" required /></label>
-          <button type="submit">Создать тег</button>
-        </form>
-        <ul id="tag-list"></ul>
-      </section>
-
-      <section id="product-analytics-card" class="card hidden">
-        <h2>Пользовательская аналитика за 30 дней</h2>
-        <div class="stats-grid analytics-stats">
-          <div><strong id="analytics-dau">0</strong><span>DAU</span></div>
-          <div><strong id="analytics-wau">0</strong><span>WAU</span></div>
-          <div><strong id="analytics-mau">0</strong><span>MAU</span></div>
-        </div>
-        <h3>События</h3>
-        <ul id="analytics-events"></ul>
-        <h3>Воронка</h3>
-        <ol id="analytics-funnel"></ol>
-      </section>
-
-      <section id="product-feedback-admin-card" class="card hidden">
-        <h2>Обратная связь пользователей</h2>
-        <ul id="product-feedback-list"></ul>
-      </section>
-
-      <section id="security-report-admin-card" class="card hidden">
-        <h2>Сообщения о безопасности (администратор)</h2>
-        <ul id="security-report-list"></ul>
-      </section>
+        <section class="public-security-card">
+          <div class="public-security-title"><span class="mini-icon"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#icon-shield-alert"></use></svg></span><div><h3>Нашли проблему безопасности?</h3><p>Сообщите нам конфиденциально.</p></div></div>
+          <form id="security-report-form" class="form compact-form">
+            <label for="reporter-email"><span class="label-caption">Email для ответа <span class="optional">необязательно</span></span><input type="email" id="reporter-email" maxlength="255" placeholder="name@example.com" /></label>
+            <label for="report-description">Описание проблемы<textarea id="report-description" rows="3" minlength="20" maxlength="5000" placeholder="Опишите, что произошло…" required></textarea></label>
+            <button type="submit" class="button-quiet">Отправить сообщение</button>
+          </form>
+          <p id="security-report-status" class="message hidden" role="status"></p>
+        </section>
+        <p class="auth-footer">TaskFlow · Личный порядок начинается с одного шага</p>
+      </div>
     </section>
 
-    <footer class="footer">
-      <a href="/api/docs">Документация API</a>
-      <span> · </span>
-      <a href="/openapi.yaml">OpenAPI</a>
-      <span> · </span>
-      <button type="button" id="analytics-settings-btn" class="link-button">Настройки аналитики</button>
-    </footer>
+    <section id="app-view" class="app-layout hidden">
+      <aside id="main-sidebar" class="sidebar">
+        <div class="sidebar-head">
+          <a class="brand brand-light" href="#overview" aria-label="TaskFlow — главная">
+            <span class="brand-mark"><span></span><span></span><span></span></span>
+            <span>taskflow</span>
+          </a>
+          <button type="button" id="sidebar-toggle" class="sidebar-toggle" aria-controls="main-sidebar" aria-label="Свернуть боковую панель" aria-expanded="true" title="Свернуть боковую панель"><span aria-hidden="true">‹</span></button>
+        </div>
+        <div class="sidebar-divider"></div>
+        <p class="sidebar-label">РАБОЧЕЕ ПРОСТРАНСТВО</p>
+        <nav class="main-nav" aria-label="Основная навигация">
+          <a class="nav-link active" href="#tasks-section" aria-current="page"><span class="nav-icon"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#icon-list-check"></use></svg></span><span>Мои задачи</span><span class="nav-indicator"></span></a>
+        </nav>
+        <div class="sidebar-note">
+          <div class="sidebar-note-icon">✦</div>
+          <p class="sidebar-note-title">Один шаг за раз</p>
+          <p>Большие цели складываются из небольших завершённых дел.</p>
+          <div class="note-progress"><span></span></div>
+        </div>
+        <div class="sidebar-bottom">
+          <div class="sidebar-user-mark" id="sidebar-user-mark">S</div>
+          <div class="sidebar-user-info"><strong id="sidebar-user-email">Пользователь</strong><span id="sidebar-user-role">Аккаунт TaskFlow</span></div>
+          <button type="button" id="logout-btn" class="icon-button logout-button" aria-label="Выйти из аккаунта" title="Выйти"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#icon-log-out"></use></svg></button>
+        </div>
+      </aside>
+
+      <div class="main-area">
+        <header class="topbar">
+          <div class="breadcrumbs"><span>Пространство</span><span class="breadcrumb-separator">/</span><strong>Мои задачи</strong></div>
+          <div class="topbar-actions">
+            <span id="today-label" class="today-label"></span>
+            <span class="topbar-avatar" id="topbar-avatar">S</span>
+          </div>
+        </header>
+
+        <div class="content-wrap" id="overview">
+          <section class="welcome-row">
+            <div>
+              <p class="eyebrow eyebrow-dark">ВАШ ДЕНЬ · ВАШ РИТМ</p>
+              <h1>Дела под <em>контролем.</em></h1>
+              <p class="welcome-copy">Хороший план не должен усложнять жизнь. Начните с того, что действительно важно.</p>
+              <div class="welcome-user">Вы вошли как <strong id="user-email"></strong><span id="user-role" class="role-badge"></span></div>
+            </div>
+            <div class="welcome-art" aria-hidden="true">
+              <div class="welcome-art-ring"></div>
+              <div class="welcome-art-card"><span class="art-card-label">ФОКУС</span><strong>×</strong><span class="art-card-lines"></span><span class="art-card-lines short"></span><span class="art-card-check">✓</span></div>
+              <span class="spark spark-a">✳</span><span class="spark spark-b">✦</span>
+            </div>
+          </section>
+
+          <section class="stats-strip" aria-label="Сводка по задачам">
+            <article class="stat-card stat-card-primary"><div class="stat-head"><span>В текущем списке</span><span class="stat-icon"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#icon-list-check"></use></svg></span></div><strong id="user-total">0</strong><span class="stat-caption">Задач найдено</span></article>
+            <article class="stat-card"><div class="stat-head"><span>В работе</span><span class="stat-icon stat-icon-lime"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#icon-clock"></use></svg></span></div><strong id="user-active">0</strong><span class="stat-caption">Можно сделать сегодня</span></article>
+            <article class="stat-card"><div class="stat-head"><span>Завершено</span><span class="stat-icon stat-icon-violet"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#icon-check-circle"></use></svg></span></div><strong id="user-completed">0</strong><span class="stat-caption">Уже позади</span></article>
+            <article class="stat-card"><div class="stat-head"><span>Просрочено</span><span class="stat-icon stat-icon-coral"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#icon-alert-circle"></use></svg></span></div><strong id="user-overdue">0</strong><span class="stat-caption">Требуют внимания</span></article>
+          </section>
+
+          <p id="global-message" class="message message-error hidden" role="alert"></p>
+
+          <section id="analytics-consent-banner" class="consent-panel hidden" aria-labelledby="analytics-consent-title">
+            <div class="consent-icon"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#icon-lock"></use></svg></div>
+            <div class="consent-copy"><h2 id="analytics-consent-title">Вы управляете своей конфиденциальностью</h2><p class="field-note">С согласия пользователя собираются только обезличенные события использования: открытие приложения, создание и завершение задач, создание тегов и применение фильтра. Названия задач, email, пароли и токены не передаются. Вы можете изменить решение в любой момент.</p><p id="analytics-consent-status" class="field-note" role="status">Сбор пользовательских событий отключён.</p></div>
+            <div class="consent-actions"><button type="button" id="analytics-accept" class="button-primary">Разрешить</button><button type="button" id="analytics-decline" class="button-text">Не разрешать</button></div>
+          </section>
+
+          <section class="dashboard-grid">
+            <div class="dashboard-main">
+              <section class="composer-card" aria-labelledby="create-task-title">
+                <div class="section-overline"><span class="section-dot"></span> БЫСТРОЕ ДОБАВЛЕНИЕ</div>
+                <div class="composer-heading"><div><h2 id="create-task-title">Что нужно сделать?</h2><p>Зафиксируйте задачу, пока она не отвлекла вас от важного.</p></div><span class="composer-mark">✳</span></div>
+                <form id="task-form" class="form composer-form">
+                  <label class="visually-hidden" for="task-title">Название задачи</label>
+                  <div class="task-title-input-wrap"><span class="input-leading-icon">＋</span><input type="text" id="task-title" maxlength="200" placeholder="Например, подготовить презентацию…" required autocomplete="off" /><span class="char-limit">до 200</span></div>
+                  <div class="composer-options">
+                    <label class="composer-option" for="task-deadline"><span class="composer-option-title"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#icon-calendar"></use></svg> Срок выполнения</span><input type="datetime-local" id="task-deadline" /></label>
+                    <label class="composer-option" for="task-priority"><span class="composer-option-title"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#icon-flag"></use></svg> Приоритет</span><select id="task-priority"><option value="low">Низкий</option><option value="medium" selected>Обычный</option><option value="high">Высокий</option></select></label>
+                  </div>
+                  <div class="composer-tags"><div class="field-label">Привязать теги</div><div id="tag-checkboxes" class="tag-checkboxes"></div></div>
+                  <div class="composer-submit-row"><span class="field-note">Enter — добавить задачу</span><button type="submit" class="button-primary"><span>Добавить задачу</span><span class="button-arrow">→</span></button></div>
+                </form>
+              </section>
+
+              <section id="tasks-section" class="tasks-panel">
+                <div class="tasks-heading-row"><div><div class="section-overline"><span class="section-dot section-dot-violet"></span> ВАШ СПИСОК</div><h2>Задачи <span class="heading-count" id="task-count-badge">0</span></h2></div><button type="button" id="refresh-tasks" class="icon-button refresh-button" aria-label="Обновить список" title="Обновить"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#icon-refresh"></use></svg></button></div>
+                <div class="task-controls">
+                  <label class="search-box" for="task-search"><span><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#icon-search"></use></svg></span><input id="task-search" type="search" placeholder="Найти задачу…" autocomplete="off" /></label>
+                  <div class="filter-row">
+                    <label class="filter-select-wrap"><span>Статус</span><select id="status-filter" aria-label="Фильтр статуса"><option value="">Все</option><option value="active">Активные</option><option value="completed">Выполненные</option></select></label>
+                    <label class="filter-select-wrap"><span>Тег</span><select id="tag-filter" aria-label="Фильтр по тегу"><option value="">Все теги</option></select></label>
+                    <label class="filter-select-wrap"><span>Сортировка</span><select id="sort-filter" aria-label="Сортировка задач"><option value="newest">Сначала новые</option><option value="deadline">По сроку</option><option value="priority">По приоритету</option></select></label>
+                  </div>
+                </div>
+                <div class="task-list-frame">
+                  <p id="tasks-loading" class="list-state hidden"><span class="loading-spinner"></span> Загружаем ваш список…</p>
+                  <p id="tasks-error" class="message message-error hidden" role="alert"></p>
+                  <div id="tasks-empty" class="empty-state hidden"><span class="empty-illustration">✳</span><h3>Пока здесь свободно</h3><p>Добавьте первую задачу или измените фильтры, чтобы увидеть больше.</p></div>
+                  <ul id="task-list" class="task-list"></ul>
+                </div>
+                <div class="tasks-footnote"><span>✓</span> Ваш список синхронизирован с защищённым сервером</div>
+              </section>
+            </div>
+
+            <aside class="dashboard-rail">
+              <section id="tags-section" class="rail-card tags-card">
+                <div class="rail-heading"><div><div class="section-overline">ОРГАНИЗАЦИЯ</div><h2>Ваши теги</h2></div><span class="rail-heading-icon"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#icon-tags"></use></svg></span></div>
+                <p class="rail-description">Добавляйте метки, чтобы быстрее находить связанные дела.</p>
+                <form id="tag-form" class="tag-create-form"><label class="visually-hidden" for="tag-name">Название нового тега</label><input type="text" id="tag-name" maxlength="50" placeholder="Новый тег…" required /><button type="submit" class="tag-add-button" aria-label="Создать тег">＋</button></form>
+                <ul id="tag-list" class="tag-list"></ul>
+              </section>
+
+              <section class="rail-card account-card">
+                <div class="rail-heading"><div><div class="section-overline">АККАУНТ</div><h2>Безопасность</h2></div><span class="rail-heading-icon"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#icon-shield-check"></use></svg></span></div>
+                <p class="rail-description">Управляйте доступом к своему пространству.</p>
+                <form id="password-change-form" class="form account-form">
+                  <label for="current-password">Текущий пароль<input type="password" id="current-password" autocomplete="current-password" minlength="10" placeholder="Текущий пароль" required /></label>
+                  <label for="new-password">Новый пароль<input type="password" id="new-password" autocomplete="new-password" minlength="10" placeholder="Не менее 10 символов" required /></label>
+                  <button type="submit" class="button-outline">Изменить пароль <span>→</span></button>
+                </form>
+                <p id="password-change-status" class="message hidden" role="status"></p>
+              </section>
+
+              <section id="feedback-section" class="rail-card feedback-card">
+                <div class="rail-heading"><div><div class="section-overline">ВАШЕ МНЕНИЕ</div><h2>Обратная связь</h2></div><span class="rail-heading-icon"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#icon-message-square"></use></svg></span></div>
+                <p class="rail-description">Помогите сделать TaskFlow удобнее. Мы читаем каждое сообщение.</p>
+                <form id="product-feedback-form" class="form feedback-form">
+                  <label for="feedback-category">Категория<select id="feedback-category" required><option value="feature_request">Новая возможность</option><option value="improvement">Предложение по улучшению</option><option value="complaint">Жалоба</option><option value="support">Вопрос в поддержку</option></select></label>
+                  <label for="feedback-rating">Оценка<select id="feedback-rating"><option value="">Без оценки</option><option value="1">1 — очень плохо</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 — отлично</option></select></label>
+                  <label for="feedback-message">Сообщение<textarea id="feedback-message" rows="3" minlength="10" maxlength="2000" placeholder="Что можно улучшить?" required></textarea></label>
+                  <button type="submit" class="button-primary button-wide">Отправить отзыв <span class="button-arrow">→</span></button>
+                </form>
+                <p id="product-feedback-status" class="message hidden" role="status"></p>
+              </section>
+            </aside>
+          </section>
+
+          <section id="admin-summary-card" class="admin-panel hidden">
+            <div class="admin-panel-header"><div><div class="section-overline">ПАНЕЛЬ УПРАВЛЕНИЯ</div><h2>Сводка системы</h2></div><span class="admin-role-label">Для менеджера и администратора</span></div>
+            <div class="stats-grid admin-stats"><div><strong id="summary-users">0</strong><span>Пользователей</span></div><div><strong id="summary-tasks">0</strong><span>Всего задач</span></div><div><strong id="summary-active-tasks">0</strong><span>Активных задач</span></div><div><strong id="summary-security-reports">0</strong><span>Новых сообщений</span></div></div>
+          </section>
+
+          <section id="product-analytics-card" class="admin-panel hidden">
+            <div class="admin-panel-header"><div><div class="section-overline">ПРОДУКТОВАЯ АНАЛИТИКА</div><h2>Активность за 30 дней</h2></div></div>
+            <div class="stats-grid analytics-stats"><div><strong id="analytics-dau">0</strong><span>DAU</span></div><div><strong id="analytics-wau">0</strong><span>WAU</span></div><div><strong id="analytics-mau">0</strong><span>MAU</span></div></div>
+            <div class="admin-columns"><div><h3>События</h3><ul id="analytics-events" class="admin-list"></ul></div><div><h3>Воронка</h3><ol id="analytics-funnel" class="admin-list"></ol></div></div>
+          </section>
+
+          <section id="product-feedback-admin-card" class="admin-panel hidden"><div class="admin-panel-header"><div><div class="section-overline">ОБРАТНАЯ СВЯЗЬ</div><h2>Сообщения пользователей</h2></div></div><ul id="product-feedback-list" class="admin-list admin-message-list"></ul></section>
+          <section id="security-report-admin-card" class="admin-panel hidden"><div class="admin-panel-header"><div><div class="section-overline">БЕЗОПАСНОСТЬ</div><h2>Сообщения о проблемах</h2></div></div><ul id="security-report-list" class="admin-list admin-message-list"></ul></section>
+
+          <footer class="app-footer"><span>© <span id="footer-year">2026</span> TaskFlow</span><span class="footer-dot"></span><span>Ваши задачи — ваши правила</span><div><a href="/api/docs">Документация API</a><a href="/openapi.yaml">OpenAPI</a><button type="button" id="analytics-settings-btn" class="button-text" aria-haspopup="dialog" aria-controls="analytics-settings-dialog">Настройки аналитики</button></div></footer>
+        </div>
+      </div>
+    </section>
   </main>
-  <script src="/app.js" defer></script>
+
+  <dialog id="analytics-settings-dialog" class="edit-dialog settings-dialog" aria-labelledby="analytics-settings-title">
+    <div class="form edit-form">
+      <div class="dialog-header"><div><div class="section-overline">КОНФИДЕНЦИАЛЬНОСТЬ</div><h2 id="analytics-settings-title">Настройки аналитики</h2></div><button type="button" id="analytics-settings-close" class="icon-button dialog-close" aria-label="Закрыть"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#icon-x"></use></svg></button></div>
+      <p class="settings-description">Можно разрешить или запретить отправку обезличенных событий об использовании TaskFlow. Названия задач, email, пароли и токены не отправляются.</p>
+      <p id="analytics-dialog-status" class="settings-status" role="status">Сбор пользовательских событий отключён.</p>
+      <div class="dialog-actions settings-actions"><button type="button" id="analytics-settings-disable" class="button-cancel">Не разрешать</button><button type="button" id="analytics-settings-enable" class="button-primary">Разрешить сбор</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="task-edit-dialog" class="edit-dialog">
+    <form id="task-edit-form" class="form edit-form">
+      <div class="dialog-header"><div><div class="section-overline">РЕДАКТИРОВАНИЕ</div><h2>Изменить задачу</h2></div><button type="button" id="edit-dialog-close" class="icon-button dialog-close" aria-label="Закрыть"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#icon-x"></use></svg></button></div>
+      <input type="hidden" id="edit-task-id" />
+      <label for="edit-task-title">Название<input type="text" id="edit-task-title" maxlength="200" required /></label>
+      <div class="edit-fields-row"><label for="edit-task-deadline">Срок<input type="datetime-local" id="edit-task-deadline" /></label><label for="edit-task-priority">Приоритет<select id="edit-task-priority"><option value="low">Низкий</option><option value="medium">Обычный</option><option value="high">Высокий</option></select></label></div>
+      <div><div class="field-label">Теги</div><div id="edit-tag-checkboxes" class="tag-checkboxes"></div></div>
+      <p id="edit-task-error" class="message message-error hidden" role="alert"></p>
+      <div class="dialog-actions"><button type="button" id="edit-dialog-cancel" class="button-cancel">Отмена</button><button type="submit" class="button-primary">Сохранить изменения <span class="button-arrow">→</span></button></div>
+    </form>
+  </dialog>
+
+  <script src="/app.js?v=9" defer></script>
 </body>
 </html>

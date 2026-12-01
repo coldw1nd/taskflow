@@ -8,6 +8,7 @@ const dbFile =
     : path.resolve(__dirname, '..', process.env.DB_FILE || 'taskflow.sqlite');
 
 const db = new Database(dbFile);
+db.function('taskflow_casefold', (value) => String(value ?? '').normalize('NFKC').toLocaleLowerCase('ru-RU'));
 db.pragma('foreign_keys = ON');
 
 if (dbFile !== ':memory:') {

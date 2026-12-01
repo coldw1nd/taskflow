@@ -67,9 +67,9 @@ const createTaskTx = db.transaction(({ input, userId }) => {
   }
 
   const info = db.prepare(`
-    INSERT INTO tasks(title, status, deadline, created_at, completed_at, user_id)
-    VALUES (?, 'active', ?, ?, NULL, ?)
-  `).run(input.title, deadline, createdAt, userId);
+    INSERT INTO tasks(title, status, priority, deadline, created_at, completed_at, user_id)
+    VALUES (?, 'active', ?, ?, ?, NULL, ?)
+  `).run(input.title, input.priority || 'medium', deadline, createdAt, userId);
 
   const taskId = Number(info.lastInsertRowid);
   if (input.tagIds?.length) {
@@ -95,6 +95,7 @@ const updateTaskTx = db.transaction(({ taskId, userId, input }) => {
 
   const title = input.title ?? current.title;
   const status = input.status ?? current.status;
+  const priority = input.priority ?? current.priority;
   let completedAt = current.completed_at;
   if (status === 'completed' && current.status !== 'completed') {
     completedAt = new Date().toISOString();
@@ -105,6 +106,9 @@ const updateTaskTx = db.transaction(({ taskId, userId, input }) => {
   let deadline = current.deadline;
   if (Object.prototype.hasOwnProperty.call(input, 'deadline')) {
     deadline = normalizeDeadline(input.deadline);
+    if (deadline && deadline < new Date().toISOString() && deadline !== current.deadline) {
+      throw new ApiError(400, 'INVALID_DEADLINE', 'Deadline cannot be in the past');
+    }
   }
   if (deadline && deadline < current.created_at) {
     throw new ApiError(400, 'INVALID_DEADLINE', 'Deadline cannot be earlier than creation date');
@@ -112,9 +116,9 @@ const updateTaskTx = db.transaction(({ taskId, userId, input }) => {
 
   db.prepare(`
     UPDATE tasks
-    SET title = ?, status = ?, deadline = ?, completed_at = ?
+    SET title = ?, status = ?, priority = ?, deadline = ?, completed_at = ?
     WHERE id = ? AND user_id = ?
-  `).run(title, status, deadline, completedAt, taskId, userId);
+  `).run(title, status, priority, deadline, completedAt, taskId, userId);
 
   if (Object.prototype.hasOwnProperty.call(input, 'tagIds')) {
     replaceTaskTags(taskId, input.tagIds || [], userId);
@@ -177,6 +181,8 @@ function listTasks(query, userId) {
   const cacheKey = `${userId}:${JSON.stringify({
     status: query.status || null,
     tagId: query.tag_id || null,
+    search: query.search || null,
+    sort: query.sort || 'newest',
     page: query.page,
     limit: query.limit
   })}`;
@@ -184,6 +190,8 @@ function listTasks(query, userId) {
     userId,
     status: query.status,
     tagId: query.tag_id,
+    search: query.search,
+    sort: query.sort || 'newest',
     page: query.page,
     limit: query.limit
   }));

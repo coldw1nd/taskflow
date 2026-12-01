@@ -2,6 +2,10 @@ const API_BASE = '/api';
 
 let csrfToken = '';
 let currentStatusFilter = '';
+let currentTagFilter = '';
+let currentSortMode = 'newest';
+let currentSearch = '';
+let searchTimeout = null;
 let taskLoadSequence = 0;
 let tagLoadSequence = 0;
 let refreshPromise = null;
@@ -11,6 +15,24 @@ let tagCacheData = null;
 let tagCacheExpiresAt = 0;
 let analyticsConsent = false;
 const analyticsConsentKey = 'taskflow-analytics-consent';
+
+
+const iconPaths = {
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+  flag: '<path d="M5 21V4m0 1c5-4 9 4 14 0v10c-5 4-9-4-14 0"/>',
+  pencil: '<path d="m15 5 4 4M4 20l4.3-.9L20 7.4 16.6 4 5 15.7 4 20Z"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 14h12l1-14M9 7V4h6v3"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  check: '<path d="m5 12 4 4L19 6"/>'
+};
+
+function iconMarkup(name, className = '') {
+  const path = iconPaths[name];
+  if (!path) {
+    return '';
+  }
+  return `<svg class="ui-icon ${className}" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${path}</svg>`;
+}
 
 function $(id) {
   return document.getElementById(id);
@@ -38,7 +60,7 @@ function clearError(element) {
 
 function explainError(error) {
   if (error.status === 401) {
-    return 'Сеанс завершён. Войдите в систему повторно.';
+    return 'Не удалось подтвердить сеанс. Войдите в систему повторно.';
   }
   if (error.status === 403) {
     return 'Недостаточно прав для выполнения этой операции.';
@@ -171,6 +193,11 @@ function setAnalyticsConsent(granted) {
   $('analytics-consent-status').textContent = analyticsConsent
     ? 'Сбор разрешён. Можно отозвать согласие в настройках конфиденциальности.'
     : 'Сбор пользовательских событий отключён.';
+  $('analytics-dialog-status').textContent = analyticsConsent
+    ? 'Сбор событий разрешён. Его можно отключить в любой момент.'
+    : 'Сбор событий отключён. Без вашего согласия аналитические события не отправляются.';
+  $('analytics-settings-enable').classList.toggle('hidden', analyticsConsent);
+  $('analytics-settings-disable').classList.toggle('hidden', !analyticsConsent);
   if (analyticsConsent) {
     trackEvent('app_opened');
   }
@@ -178,11 +205,17 @@ function setAnalyticsConsent(granted) {
 
 function showAnalyticsSettings() {
   if (!activeUserId) {
-    $('analytics-consent-status').textContent = 'Войдите в приложение, чтобы настроить сбор событий.';
-    $('analytics-consent-banner').classList.remove('hidden');
     return;
   }
-  $('analytics-consent-banner').classList.toggle('hidden');
+  const dialog = $('analytics-settings-dialog');
+  $('analytics-dialog-status').textContent = analyticsConsent
+    ? 'Сбор событий разрешён. Его можно отключить в любой момент.'
+    : 'Сбор событий отключён. Без вашего согласия аналитические события не отправляются.';
+  $('analytics-settings-enable').classList.toggle('hidden', analyticsConsent);
+  $('analytics-settings-disable').classList.toggle('hidden', !analyticsConsent);
+  if (!dialog.open) {
+    dialog.showModal();
+  }
 }
 
 function initializeAnalyticsConsent(userId) {
@@ -225,6 +258,13 @@ async function enterApp(user) {
   initializeAnalyticsConsent(user.id);
   $('user-email').textContent = user.email;
   $('user-role').textContent = roleLabel(user.role);
+  $('sidebar-user-email').textContent = user.email;
+  $('sidebar-user-role').textContent = roleLabel(user.role);
+  const userInitial = (user.email || 'T').trim().charAt(0).toUpperCase();
+  $('sidebar-user-mark').textContent = userInitial;
+  $('topbar-avatar').textContent = userInitial;
+  $('today-label').textContent = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('footer-year').textContent = String(new Date().getFullYear());
   window.currentUserRole = user.role;
   showAppView();
   const canSeeSummary = ['manager', 'admin'].includes(user.role);
@@ -283,17 +323,38 @@ function formatDate(value) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString('ru-RU');
 }
 
+function priorityLabel(priority) {
+  return ({ high: 'Высокий', medium: 'Обычный', low: 'Низкий' })[priority] || 'Обычный';
+}
+
+function toLocalDateTimeInput(value) {
+  if (!value) {
+    return '';
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
 function renderTask(task) {
-  const li = document.createElement('li');
-  li.className = 'task-item';
+  const item = document.createElement('li');
+  const isOverdue = task.status === 'active' && task.deadline && new Date(task.deadline).getTime() < Date.now();
+  item.className = `task-item${isOverdue ? ' task-overdue' : ''}`;
 
   const main = document.createElement('div');
   main.className = 'task-main';
 
+  const checkWrap = document.createElement('div');
+  checkWrap.className = 'task-check-wrap';
   const checkbox = document.createElement('input');
   checkbox.type = 'checkbox';
+  checkbox.className = 'task-check';
   checkbox.checked = task.status === 'completed';
-  checkbox.setAttribute('aria-label', `Статус задачи: ${task.title}`);
+  checkbox.setAttribute('aria-label', task.status === 'completed'
+    ? `Вернуть задачу в работу: ${task.title}`
+    : `Отметить выполненной: ${task.title}`);
   checkbox.addEventListener('change', async () => {
     checkbox.disabled = true;
     try {
@@ -312,6 +373,7 @@ function renderTask(task) {
       checkbox.disabled = false;
     }
   });
+  checkWrap.appendChild(checkbox);
 
   const content = document.createElement('div');
   content.className = 'task-content';
@@ -319,42 +381,65 @@ function renderTask(task) {
   title.textContent = task.title;
   title.className = `task-title ${task.status === 'completed' ? 'completed' : ''}`;
 
+  const priority = document.createElement('span');
+  priority.className = `task-priority priority-${task.priority || 'medium'}`;
+  priority.innerHTML = `${iconMarkup('flag')}<span>${priorityLabel(task.priority)}</span>`;
+
   const meta = document.createElement('div');
   meta.className = 'task-meta';
-  const created = document.createElement('div');
-  created.textContent = `Создана: ${formatDate(task.created_at)}`;
+  const created = document.createElement('span');
+  created.textContent = `Добавлена ${formatDate(task.created_at)}`;
   meta.appendChild(created);
 
   if (task.deadline) {
-    const deadline = document.createElement('div');
-    deadline.textContent = `Дедлайн: ${formatDate(task.deadline)}`;
-    if (task.status === 'active' && new Date(task.deadline).getTime() < Date.now()) {
+    const deadline = document.createElement('span');
+    deadline.innerHTML = `${iconMarkup('clock')}<span>${isOverdue ? `Просрочено · ${formatDate(task.deadline)}` : formatDate(task.deadline)}</span>`;
+    if (isOverdue) {
       deadline.classList.add('overdue');
     }
     meta.appendChild(deadline);
   }
 
   if (task.completed_at) {
-    const completedAt = document.createElement('div');
-    completedAt.textContent = `Выполнена: ${formatDate(task.completed_at)}`;
+    const completedAt = document.createElement('span');
+    completedAt.className = 'completed-at';
+    completedAt.textContent = `✓ Выполнена ${formatDate(task.completed_at)}`;
     meta.appendChild(completedAt);
   }
 
+  content.append(title, priority, meta);
   if (task.tags?.length) {
     const tags = document.createElement('div');
-    tags.textContent = `Теги: ${task.tags.map((tag) => tag.name).join(', ')}`;
-    meta.appendChild(tags);
+    tags.className = 'task-tags';
+    task.tags.forEach((tag) => {
+      const tagElement = document.createElement('span');
+      tagElement.className = 'task-tag-pill';
+      tagElement.textContent = tag.name;
+      tags.appendChild(tagElement);
+    });
+    content.appendChild(tags);
   }
 
-  content.append(title, meta);
-  main.append(checkbox, content);
+  main.append(checkWrap, content);
+
+  const actions = document.createElement('div');
+  actions.className = 'task-actions';
+  const editButton = document.createElement('button');
+  editButton.type = 'button';
+  editButton.className = 'task-action';
+  editButton.innerHTML = iconMarkup('pencil');
+  editButton.setAttribute('aria-label', `Редактировать задачу: ${task.title}`);
+  editButton.title = 'Редактировать';
+  editButton.addEventListener('click', () => openEditTask(task));
 
   const deleteButton = document.createElement('button');
   deleteButton.type = 'button';
-  deleteButton.textContent = 'Удалить';
-  deleteButton.className = 'task-delete-btn';
+  deleteButton.innerHTML = iconMarkup('trash');
+  deleteButton.className = 'task-action task-action-delete';
+  deleteButton.setAttribute('aria-label', `Удалить задачу: ${task.title}`);
+  deleteButton.title = 'Удалить';
   deleteButton.addEventListener('click', async () => {
-    if (!window.confirm('Удалить задачу?')) {
+    if (!window.confirm(`Удалить задачу «${task.title}» безвозвратно?`)) {
       return;
     }
     deleteButton.disabled = true;
@@ -368,10 +453,94 @@ function renderTask(task) {
     }
   });
 
-  li.append(main, deleteButton);
-  $('task-list').appendChild(li);
+  actions.append(editButton, deleteButton);
+  item.append(main, actions);
+  $('task-list').appendChild(item);
 }
 
+function updateTaskStats(tasks, total) {
+  const active = tasks.filter((task) => task.status === 'active');
+  const completed = tasks.filter((task) => task.status === 'completed');
+  const overdue = active.filter((task) => task.deadline && new Date(task.deadline).getTime() < Date.now());
+  $('user-total').textContent = String(total);
+  $('user-active').textContent = String(active.length);
+  $('user-completed').textContent = String(completed.length);
+  $('user-overdue').textContent = String(overdue.length);
+  $('task-count-badge').textContent = String(total);
+}
+
+function renderEditTagCheckboxes(tags, selectedIds) {
+  const container = $('edit-tag-checkboxes');
+  container.replaceChildren();
+  if (!tags.length) {
+    container.textContent = 'Сначала создайте тег в разделе «Ваши теги».';
+    return;
+  }
+  tags.forEach((tag) => {
+    const label = document.createElement('label');
+    label.className = 'tag-checkbox';
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.value = tag.id;
+    checkbox.checked = selectedIds.includes(Number(tag.id));
+    const text = document.createElement('span');
+    text.textContent = tag.name;
+    label.append(checkbox, text);
+    container.appendChild(label);
+  });
+}
+
+function openEditTask(task) {
+  $('edit-task-id').value = String(task.id);
+  $('edit-task-title').value = task.title;
+  $('edit-task-deadline').value = toLocalDateTimeInput(task.deadline);
+  const deadlineIsOverdue = task.deadline && new Date(task.deadline).getTime() < Date.now();
+  $('edit-task-deadline').min = deadlineIsOverdue ? '' : new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  $('edit-task-priority').value = task.priority || 'medium';
+  renderEditTagCheckboxes(tagCacheData || [], (task.tags || []).map((tag) => Number(tag.id)));
+  clearError($('edit-task-error'));
+  const dialog = $('task-edit-dialog');
+  if (typeof dialog.showModal === 'function') {
+    dialog.showModal();
+  } else {
+    dialog.setAttribute('open', '');
+  }
+  $('edit-task-title').focus();
+}
+
+function closeEditTask() {
+  const dialog = $('task-edit-dialog');
+  if (typeof dialog.close === 'function' && dialog.open) {
+    dialog.close();
+  } else {
+    dialog.removeAttribute('open');
+  }
+}
+
+async function handleUpdateTask(event) {
+  event.preventDefault();
+  clearError($('edit-task-error'));
+  const taskId = Number($('edit-task-id').value);
+  const title = $('edit-task-title').value.trim();
+  const deadline = $('edit-task-deadline').value || null;
+  const priority = $('edit-task-priority').value;
+  const tagIds = Array.from(document.querySelectorAll('#edit-tag-checkboxes input:checked'))
+    .map((input) => Number(input.value));
+  if (!title) {
+    showError($('edit-task-error'), 'Введите название задачи.');
+    return;
+  }
+  try {
+    await api(`/tasks/${taskId}`, {
+      method: 'PATCH',
+      body: { title, deadline, priority, tagIds }
+    });
+    closeEditTask();
+    await Promise.all([loadTasks(), loadTags(true)]);
+  } catch (error) {
+    showError($('edit-task-error'), explainError(error));
+  }
+}
 async function loadTasks() {
   const sequence = ++taskLoadSequence;
   const list = $('task-list');
@@ -388,11 +557,19 @@ async function loadTasks() {
     if (currentStatusFilter) {
       query.set('status', currentStatusFilter);
     }
+    if (currentTagFilter) {
+      query.set('tag_id', currentTagFilter);
+    }
+    if (currentSearch) {
+      query.set('search', currentSearch);
+    }
+    query.set('sort', currentSortMode);
     query.set('limit', '100');
     const data = await api(`/tasks?${query.toString()}`);
     if (sequence !== taskLoadSequence) {
       return;
     }
+    updateTaskStats(data.items, data.total);
     if (!data.items.length) {
       empty.classList.remove('hidden');
       return;
@@ -408,12 +585,29 @@ async function loadTasks() {
     }
   }
 }
+function updateTagFilter(tags) {
+  const select = $('tag-filter');
+  const selected = currentTagFilter;
+  select.replaceChildren();
+  const allOption = document.createElement('option');
+  allOption.value = '';
+  allOption.textContent = 'Все теги';
+  select.appendChild(allOption);
+  tags.forEach((tag) => {
+    const option = document.createElement('option');
+    option.value = String(tag.id);
+    option.textContent = tag.name;
+    select.appendChild(option);
+  });
+  select.value = tags.some((tag) => String(tag.id) === selected) ? selected : '';
+  currentTagFilter = select.value;
+}
 
 function renderTagCheckboxes(tags) {
   const container = $('tag-checkboxes');
   container.replaceChildren();
   if (!tags.length) {
-    container.textContent = 'Тегов пока нет. Создайте тег ниже.';
+    container.textContent = 'Тегов пока нет. Создайте первый тег справа.';
     return;
   }
   container.className = 'tag-checkboxes';
@@ -434,22 +628,24 @@ function renderTagList(tags) {
   const list = $('tag-list');
   list.replaceChildren();
   if (!tags.length) {
-    const li = document.createElement('li');
-    li.textContent = 'Тегов пока нет.';
-    list.appendChild(li);
+    const empty = document.createElement('li');
+    empty.className = 'tag-item';
+    empty.textContent = 'Пока нет тегов';
+    list.appendChild(empty);
     return;
   }
   tags.forEach((tag) => {
-    const li = document.createElement('li');
-    li.className = 'tag-item';
+    const item = document.createElement('li');
+    item.className = 'tag-item';
     const name = document.createElement('span');
     name.textContent = tag.name;
     const deleteButton = document.createElement('button');
     deleteButton.type = 'button';
-    deleteButton.textContent = 'Удалить';
+    deleteButton.innerHTML = iconMarkup('trash');
     deleteButton.className = 'tag-delete-btn';
+    deleteButton.setAttribute('aria-label', `Удалить тег ${tag.name}`);
     deleteButton.addEventListener('click', async () => {
-      if (!window.confirm(`Удалить тег "${tag.name}"?`)) {
+      if (!window.confirm(`Удалить тег «${tag.name}»?`)) {
         return;
       }
       try {
@@ -459,16 +655,16 @@ function renderTagList(tags) {
         showError($('global-message'), explainError(error));
       }
     });
-    li.append(name, deleteButton);
-    list.appendChild(li);
+    item.append(name, deleteButton);
+    list.appendChild(item);
   });
 }
-
 async function loadTags(forceRefresh = false) {
   const sequence = ++tagLoadSequence;
   if (!forceRefresh && tagCacheUserId === activeUserId && tagCacheData && Date.now() < tagCacheExpiresAt) {
     renderTagList(tagCacheData);
     renderTagCheckboxes(tagCacheData);
+    updateTagFilter(tagCacheData);
     return;
   }
   try {
@@ -481,6 +677,7 @@ async function loadTags(forceRefresh = false) {
     tagCacheExpiresAt = Date.now() + 60000;
     renderTagList(tags);
     renderTagCheckboxes(tags);
+    updateTagFilter(tags);
   } catch (error) {
     if (sequence === tagLoadSequence) {
       showError($('global-message'), explainError(error));
@@ -507,6 +704,7 @@ async function loadSecurityReports() {
     list.replaceChildren();
     if (!reports.length) {
       const empty = document.createElement('li');
+      empty.className = 'admin-empty-state';
       empty.textContent = 'Новых сообщений нет.';
       list.appendChild(empty);
       return;
@@ -556,7 +754,7 @@ async function handleLogin(event) {
     $('login-password').value = '';
     await enterApp(data.user);
   } catch (error) {
-    showError($('auth-message'), explainError(error));
+    showError($('auth-message'), 'Ошибка авторизации. Проверьте введённые данные и попробуйте ещё раз.');
   }
 }
 
@@ -581,6 +779,7 @@ async function handleCreateTask(event) {
   clearError($('global-message'));
   const title = $('task-title').value.trim();
   const deadline = $('task-deadline').value || null;
+  const priority = $('task-priority').value;
   const tagIds = Array.from(document.querySelectorAll('#tag-checkboxes input:checked'))
     .map((input) => Number(input.value));
   if (!title) {
@@ -588,10 +787,12 @@ async function handleCreateTask(event) {
     return;
   }
   try {
-    await api('/tasks', { method: 'POST', body: { title, deadline, tagIds } });
+    await api('/tasks', { method: 'POST', body: { title, deadline, priority, tagIds } });
     trackEvent('task_created');
     $('task-form').reset();
+    $('task-priority').value = 'medium';
     await loadTasks();
+    $('task-title').focus();
   } catch (error) {
     showError($('global-message'), explainError(error));
   }
@@ -623,19 +824,39 @@ async function loadProductAnalytics() {
     $('analytics-mau').textContent = data.mau;
     const events = $('analytics-events');
     events.replaceChildren();
-    data.events.forEach((entry) => {
-      const item = document.createElement('li');
-      item.textContent = `${entry.event_name}: ${entry.total}`;
-      events.appendChild(item);
-    });
+    events.classList.toggle('is-empty', data.events.length === 0);
+    if (!data.events.length) {
+      const empty = document.createElement('li');
+      empty.className = 'admin-empty-state';
+      empty.textContent = 'Пока нет событий. Они появятся после включения аналитики и использования приложения.';
+      events.appendChild(empty);
+    } else {
+      data.events.forEach((entry) => {
+        const item = document.createElement('li');
+        item.textContent = `${entry.event_name}: ${entry.total}`;
+        events.appendChild(item);
+      });
+    }
+
     const funnel = $('analytics-funnel');
     funnel.replaceChildren();
-    ['app_opened', 'task_created', 'task_completed'].forEach((name) => {
-      const entry = data.funnel.find((item) => item.event_name === name);
-      const item = document.createElement('li');
-      item.textContent = `${name}: ${entry ? entry.users : 0} пользователей`;
-      funnel.appendChild(item);
-    });
+    funnel.classList.toggle('is-empty', data.funnel.length === 0);
+    if (!data.funnel.length) {
+      const empty = document.createElement('li');
+      empty.className = 'admin-empty-state';
+      empty.textContent = 'Воронка появится после первых событий аналитики.';
+      funnel.appendChild(empty);
+    } else {
+      ['app_opened', 'task_created', 'task_completed'].forEach((name) => {
+        const entry = data.funnel.find((item) => item.event_name === name);
+        if (!entry) {
+          return;
+        }
+        const item = document.createElement('li');
+        item.textContent = `${name}: ${entry.users} пользователей`;
+        funnel.appendChild(item);
+      });
+    }
   } catch (error) {
     showError($('global-message'), explainError(error));
   }
@@ -648,6 +869,7 @@ async function loadProductFeedback() {
     list.replaceChildren();
     if (!feedback.length) {
       const empty = document.createElement('li');
+      empty.className = 'admin-empty-state';
       empty.textContent = 'Пока нет сообщений.';
       list.appendChild(empty);
       return;
@@ -764,20 +986,59 @@ async function handleLogout() {
 }
 
 function bindEvents() {
+  const sidebarToggle = $('sidebar-toggle');
+  const appView = $('app-view');
+  const initiallyCompact = window.matchMedia('(max-width: 980px)').matches;
+  if (initiallyCompact) {
+    sidebarToggle.setAttribute('aria-expanded', 'false');
+    sidebarToggle.setAttribute('aria-label', 'Развернуть боковую панель');
+    sidebarToggle.title = 'Развернуть боковую панель';
+    sidebarToggle.querySelector('span').textContent = '›';
+  }
+  sidebarToggle.addEventListener('click', () => {
+    const compactViewport = window.matchMedia('(max-width: 980px)').matches;
+    if (compactViewport) {
+      const expanded = appView.classList.toggle('sidebar-expanded');
+      sidebarToggle.setAttribute('aria-expanded', String(expanded));
+      sidebarToggle.setAttribute('aria-label', expanded ? 'Свернуть боковую панель' : 'Развернуть боковую панель');
+      sidebarToggle.title = expanded ? 'Свернуть боковую панель' : 'Развернуть боковую панель';
+      sidebarToggle.querySelector('span').textContent = expanded ? '‹' : '›';
+      return;
+    }
+
+    const collapsed = appView.classList.toggle('sidebar-collapsed');
+    sidebarToggle.setAttribute('aria-expanded', String(!collapsed));
+    sidebarToggle.setAttribute('aria-label', collapsed ? 'Развернуть боковую панель' : 'Свернуть боковую панель');
+    sidebarToggle.title = collapsed ? 'Развернуть боковую панель' : 'Свернуть боковую панель';
+    sidebarToggle.querySelector('span').textContent = collapsed ? '›' : '‹';
+  });
+
   $('show-login').addEventListener('click', () => {
     $('login-form').classList.remove('hidden');
     $('register-form').classList.add('hidden');
+    $('show-login').classList.add('active');
+    $('show-register').classList.remove('active');
     clearError($('auth-message'));
   });
   $('show-register').addEventListener('click', () => {
     $('register-form').classList.remove('hidden');
     $('login-form').classList.add('hidden');
+    $('show-register').classList.add('active');
+    $('show-login').classList.remove('active');
     clearError($('auth-message'));
   });
   $('login-form').addEventListener('submit', handleLogin);
   $('register-form').addEventListener('submit', handleRegister);
   $('logout-btn').addEventListener('click', handleLogout);
   $('task-form').addEventListener('submit', handleCreateTask);
+  $('task-edit-form').addEventListener('submit', handleUpdateTask);
+  $('edit-dialog-close').addEventListener('click', closeEditTask);
+  $('edit-dialog-cancel').addEventListener('click', closeEditTask);
+  $('task-edit-dialog').addEventListener('click', (event) => {
+    if (event.target === $('task-edit-dialog')) {
+      closeEditTask();
+    }
+  });
   $('tag-form').addEventListener('submit', handleCreateTag);
   $('password-change-form').addEventListener('submit', handlePasswordChange);
   $('security-report-form').addEventListener('submit', handleSecurityReport);
@@ -785,16 +1046,56 @@ function bindEvents() {
   $('analytics-accept').addEventListener('click', () => setAnalyticsConsent(true));
   $('analytics-decline').addEventListener('click', () => setAnalyticsConsent(false));
   $('analytics-settings-btn').addEventListener('click', showAnalyticsSettings);
+  $('analytics-settings-close').addEventListener('click', () => $('analytics-settings-dialog').close());
+  $('analytics-settings-dialog').addEventListener('click', (event) => {
+    if (event.target === $('analytics-settings-dialog')) {
+      $('analytics-settings-dialog').close();
+    }
+  });
+  $('analytics-settings-enable').addEventListener('click', () => {
+    setAnalyticsConsent(true);
+    $('analytics-settings-dialog').close();
+  });
+  $('analytics-settings-disable').addEventListener('click', () => {
+    setAnalyticsConsent(false);
+    $('analytics-settings-dialog').close();
+  });
   $('status-filter').addEventListener('change', (event) => {
     currentStatusFilter = event.target.value;
     trackEvent('task_filter_used', currentStatusFilter || 'all');
     loadTasks();
   });
+  $('tag-filter').addEventListener('change', (event) => {
+    currentTagFilter = event.target.value;
+    trackEvent('task_filter_used', currentTagFilter ? 'tag' : 'all');
+    loadTasks();
+  });
+  $('sort-filter').addEventListener('change', (event) => {
+    currentSortMode = event.target.value;
+    loadTasks();
+  });
+  $('task-search').addEventListener('input', (event) => {
+    currentSearch = event.target.value.trim();
+    window.clearTimeout(searchTimeout);
+    searchTimeout = window.setTimeout(() => {
+      trackEvent('task_filter_used', currentSearch ? 'search' : 'all');
+      loadTasks();
+    }, 250);
+  });
   $('refresh-tasks').addEventListener('click', loadTasks);
+  document.querySelectorAll('.nav-link').forEach((link) => {
+    link.addEventListener('click', () => {
+      document.querySelectorAll('.nav-link').forEach((item) => item.classList.remove('active'));
+      link.classList.add('active');
+    });
+  });
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
   bindEvents();
+  const minimumDate = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  $('task-deadline').min = minimumDate;
+  $('edit-task-deadline').min = minimumDate;
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/service-worker.js').catch(() => {});
   }
